@@ -382,21 +382,37 @@ def test_a_slider_is_given_a_number_not_text():
     assert native._reads_as("70", "70.0") and not native._reads_as("7", "70")
 
 
-def test_a_combo_box_is_opened_by_its_expanded_state(channel, monkeypatch):
-    combo = Element("AXComboBox", settable=("AXExpanded",), AXTitle="Colour",
-                    AXExpanded=False)
+def test_a_combo_box_opens_by_its_button_and_closes_by_expanded(
+        channel, monkeypatch):
+    button = Element("AXButton", actions=("AXPress",))
+    combo = Element("AXComboBox", actions=("AXConfirm",),
+                    settable=("AXExpanded",), AXTitle="Colour",
+                    AXExpanded=False, AXChildren=[button])
     target = _aim(channel, monkeypatch, combo)
     channel.activate(target, 1)
-    assert ("AXExpanded", True) in combo.done
+    assert button.done == ["AXPress"] and combo.done == []
+    combo.attrs["AXExpanded"] = True
+    channel.activate(target, 1)
+    assert combo.done == [("AXExpanded", False)]
 
 
-def test_a_steppers_field_is_confirmed_so_the_app_takes_it(channel,
-                                                            monkeypatch):
+def test_a_combo_box_option_is_chosen_not_confirmed(channel, monkeypatch):
+    option = Element("AXTextField", actions=("AXConfirm",),
+                     settable=("AXSelected",), AXValue="Blue")
+    target = _aim(channel, monkeypatch, option)
+    channel._numbered["1"] = {1: (ax.OPTION, "Blue")}
+    channel.activate(target, 1)
+    assert option.done[0] == ("AXSelected", True)
+
+
+def test_a_steppers_field_is_left_so_the_app_takes_it(channel, monkeypatch):
     field = Element("AXTextField", actions=("AXConfirm",),
                     settable=("AXValue",), AXTitle="Quantity")
-    group = Element("AXGroup", AXChildren=[field, Element("AXIncrementor")])
+    stepper = Element("AXIncrementor", settable=("AXFocused",),
+                      AXTitle="Quantity")
+    group = Element("AXGroup", AXChildren=[field, stepper])
     field.attrs["AXParent"] = group
     target = _aim(channel, monkeypatch, field)
     monkeypatch.setattr(ax, "value_text", lambda e: e.attrs.get("AXValue"))
     channel.set_field(target, 1, "5")
-    assert "AXConfirm" in field.done
+    assert ("AXFocused", True) in stepper.done

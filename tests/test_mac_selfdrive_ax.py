@@ -284,6 +284,18 @@ def test_a_list_boxs_options_are_numbered_as_options(monkeypatch):
         ("option", "Apples", "selected"), ("option", "Pears", "not selected")]
 
 
+def test_a_combo_boxs_open_list_numbers_its_items_as_options(monkeypatch):
+    """AppKit gives an open combo box's items as selectable text fields."""
+    monkeypatch.setattr(ax, "_has_attribute",
+                        lambda e, a: a == "AXSelected" and "AXSelected" in e.attrs)
+    red = Element("AXTextField", AXValue="Red", AXSelected=False)
+    blue = Element("AXTextField", AXValue="Blue", AXSelected=False)
+    window, app = _window(Element("AXList", (red, blue)))
+    found = ax.read_window(window, app)
+    assert [(c.role, c.name) for c in found] == [
+        ("option", "Red"), ("option", "Blue")]
+
+
 @pytest.mark.parametrize("listed, expanded, said", [
     (True, True, "expanded"), (True, False, "collapsed"), (False, False, "")])
 def test_a_disclosure_button_says_whether_it_is_expanded(monkeypatch, listed,
@@ -322,7 +334,9 @@ def test_a_date_picker_is_one_control_showing_its_date(monkeypatch):
     from Foundation import NSDate
 
     monkeypatch.setattr(ax, "_has_attribute", lambda e, a: False)
-    stepper = Element("AXIncrementor", AXValue=0.5)
+    monkeypatch.setattr(ax, "_has_area", lambda e: True)
+    arrow = Element("AXButton", AXSubrole="AXIncrementArrow")
+    stepper = Element("AXIncrementor", (arrow,), AXValue=0.5)
     date = NSDate.dateWithTimeIntervalSince1970_(1789776000)  # 19th September 2026
     picker = Element("AXDateTimeArea", (stepper,), AXDescription="Delivery date",
                      AXValue=date)

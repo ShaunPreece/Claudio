@@ -165,6 +165,14 @@ def _has_attribute(element, attribute):
     return err == ax.kAXErrorSuccess and attribute in (names or ())
 
 
+def _is_option(element, role):
+    """Whether a list's child is an option: static text, as Safari gives a
+    select's, or a selectable text field, as an AppKit combo box's open list
+    gives its items."""
+    return role == "AXStaticText" or (
+        role == "AXTextField" and _has_attribute(element, "AXSelected"))
+
+
 def _secure(element):
     return read(element, "AXSubrole") == "AXSecureTextField"
 
@@ -414,8 +422,10 @@ def _numbered(window, app):
             if role == "AXList":
                 options.update(_children(element))
             elif role == "AXDateTimeArea":
-                parts.update(_children(element))
-            elif role == "AXStaticText" and element in options:
+                # Its stepper and the stepper's unnamed arrows.
+                parts.update(walk_all(element, _CELL_LIMIT))
+                parts.discard(element)
+            elif element in options and _is_option(element, role):
                 name = name_of(element) or _text(read(element, "AXValue"))
                 if name and element not in seen:
                     seen.add(element)

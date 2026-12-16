@@ -133,11 +133,17 @@ def _reads_as(shown, text):
         return False
 
 
-def _beside_stepper(element):
+def _stepper_beside(element):
+    """The stepper beside a field, which is the field's partner: the one
+    sharing its name, or else the only one beside it."""
     parent = ax.read(element, "AXParent")
-    return parent is not None and any(
-        ax.read(child, "AXRole") == "AXIncrementor"
-        for child in ax.read(parent, "AXChildren") or ())
+    steppers = [child for child in ax.read(parent, "AXChildren") or ()
+                if ax.read(child, "AXRole") == "AXIncrementor"] if (
+        parent is not None) else []
+    name = ax.name_of(element)
+    return next((stepper for stepper in steppers
+                 if name and ax.name_of(stepper) == name),
+                steppers[0] if len(steppers) == 1 else None)
 
 
 def _own_state(element):
@@ -500,21 +506,22 @@ class NativeChannel(DesktopChannel):
             raise ChannelError(f"Nothing was done: {naming} is unavailable.")
         offered = _actions(element)
         press = next((name for name in _PRESSES if name in offered), None)
+        if self._numbered_role(target, index, element) == ax.OPTION:
+            # A combo box's item is a text field offering AXConfirm, which
+            # it refuses: an option is chosen, never pressed.
+            press = None
         before = self._witness(window)
         state_before = _own_state(element)
+        if ax.read(element, "AXRole") == "AXComboBox":
+            toggled = self._toggle_combo(window, element, naming)
+            if toggled is not None:
+                return toggled
         if press is not None:
             what = f"pressed {naming}"
             err = ax.ax.AXUIElementPerformAction(element, press)
         elif _settable(element, "AXSelected"):
             what = f"chose {naming}"
             err = ax.ax.AXUIElementSetAttributeValue(element, "AXSelected",
-                                                     True)
-        elif ax.read(element, "AXRole") == "AXComboBox" and _settable(
-                element, "AXExpanded"):
-            # AppKit's combo box offers no press: its list opens by
-            # AXExpanded, as its own button opens it.
-            what = f"opened {naming}"
-            err = ax.ax.AXUIElementSetAttributeValue(element, "AXExpanded",
                                                      True)
         elif ax.read(element, "AXRole") == "AXDisclosureTriangle" and (
                 _settable(element, "AXFocused")):
@@ -546,6 +553,32 @@ class NativeChannel(DesktopChannel):
                                               what, wait=True)
             if changed is not None:
                 return changed
+        return self._verdict(window, before, what)
+
+    def _toggle_combo(self, window, element, naming):
+        """Open an AppKit combo box's list, or close it when open. Setting
+        AXExpanded is accepted and reads back true while the list stays
+        shut, so it opens by its own arrow button, the one way that shows
+        the list; the button does not close it again, so closing is by
+        AXExpanded. None for a combo box with no button of its own, such as
+        a web page's, which is pressed like anything else."""
+        before = self._witness(window)
+        if ax.read(element, "AXExpanded") is True:
+            what = f"closed {naming}"
+            err = ax.ax.AXUIElementSetAttributeValue(element, "AXExpanded",
+                                                     False)
+        else:
+            button = next((child for child in ax.read(element, "AXChildren")
+                           or () if ax.read(child, "AXRole") == "AXButton"),
+                          None)
+            if button is None:
+                return None
+            what = f"opened {naming}"
+            err = ax.ax.AXUIElementPerformAction(button, "AXPress")
+        _log(f"activate: {what}, error {err}")
+        if err != ax.ax.kAXErrorSuccess:
+            return ActionResult(False, NO_CHANGE,
+                                f"{naming} refused it (error {err}).")
         return self._verdict(window, before, what)
 
     def _numbered_role(self, target, index, element):
@@ -636,11 +669,12 @@ class NativeChannel(DesktopChannel):
                     return stepped
             return ActionResult(False, NO_CHANGE,
                                 f"{naming} refused the text (error {err}).")
-        if _beside_stepper(element) and "AXConfirm" in _actions(element):
-            # A stepper's field takes what is typed only when it is
-            # confirmed, as Return or leaving the field does; until then the
-            # app still holds the old number.
-            ax.ax.AXUIElementPerformAction(element, "AXConfirm")
+        stepper = _stepper_beside(element)
+        if stepper is not None and _settable(stepper, "AXFocused"):
+            # A stepper's field takes what is typed only when editing ends,
+            # as leaving the field does; until then the app still holds the
+            # old number. AXConfirm is offered and does not end it.
+            ax.ax.AXUIElementSetAttributeValue(stepper, "AXFocused", True)
         deadline = time.monotonic() + _SETTLE_FOR
         while True:
             now = ax.value_text(element)
