@@ -37,9 +37,6 @@ only.
   or a real Claude session, and the reproductions for CLI behaviour the engine relies
   on. Nothing here ships.
 
-THE NOTES ARE NOT IN THIS REPO. They live in `..\_Notes\Claudio\`, a separate PRIVATE repo
-covering every project, because this repo is going public. See "Read these" below.
-
 ## Read these
 
 READING THIS FROM THE PUBLIC REPO? Skip this section. It points at a private notes repo
@@ -55,7 +52,8 @@ note written into this folder ends up on the internet at the next push.
   rejected method is a comment at the code it concerns.
 - `..\_Notes\Claudio\ProjectMemory\ARCHITECTURE.md` - threading, the permission flow and
   message handling.
-- `..\_Notes\Claudio\ProjectMemory\Publishing.md` - the plan for making this repo public.
+- `..\_Notes\Claudio\ProjectMemory\Publishing.md` - how this repo went public, and where its earlier
+  history is kept.
 
 ## Rules specific to this project
 
