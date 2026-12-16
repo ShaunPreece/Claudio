@@ -1,0 +1,8 @@
+-r requirements.txt
+pytest==9.1.1
+# The build chain. Pinned because a clone has no virtualenv, and without a
+# version here each machine installs whatever PyInstaller is current: the
+# hooks package decides how third-party libraries are bundled, so a drift
+# shows up as a frozen app that fails at runtime, not as a build error.
+pyinstaller==6.21.0
+pyinstaller-hooks-contrib==2026.6

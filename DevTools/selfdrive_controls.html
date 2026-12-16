@@ -1,0 +1,545 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Self Drive controls test</title>
+<!--
+Every common control on one page, each following the ARIA Authoring Practices
+keyboard pattern, for checking what Self Drive reads and reports. Most choices
+and toggles are said in the status region, so the announcement listener is
+exercised too.
+Nothing here is sent anywhere. Faults marked KEPT ON PURPOSE stay: real sites
+have them, and Self Drive has to cope.
+-->
+<style>
+  body { font-family: Segoe UI, sans-serif; margin: 1rem 2rem; }
+  section { border-top: 1px solid #888; margin-top: 1rem; padding-top: .5rem; }
+  [role=menubar], [role=menu], [role=tree], [role=group], [role=listbox] {
+    list-style: none; padding-left: 0; }
+  [role=menubar] > li { display: inline-block; position: relative; margin-right: 1rem; }
+  [role=menu] { position: absolute; background: #fff; border: 1px solid #444;
+    min-width: 12rem; z-index: 2; }
+  [role=menu] [role=menu] { left: 100%; top: 0; }
+  [role=menu] li { position: relative; padding: .2rem .5rem; }
+  /* A FAULT KEPT ON PURPOSE: Chromium puts this generated tick in the item's
+     name, as on many real sites. */
+  [role^=menuitem][aria-checked=true]::before { content: "\2713 "; }
+  [role=treeitem] > [role=group] { padding-left: 1.5rem; }
+  [role=treeitem][aria-expanded=false] > [role=group] { display: none; }
+  [role=option][aria-selected=true] { font-weight: bold; }
+  :focus { outline: 3px solid #005fcc; }
+  td[role=gridcell], th { border: 1px solid #888; padding: .2rem .6rem; }
+</style>
+</head>
+<body>
+<main>
+<h1 id="top">Self Drive controls test</h1>
+<p role="status" id="status">Nothing has happened yet.</p>
+
+<section aria-labelledby="h-menubar">
+<h2 id="h-menubar">Menu bar</h2>
+<ul role="menubar" aria-label="Main menu" id="menubar">
+  <li role="none"><span role="menuitem" tabindex="0" aria-haspopup="menu" aria-expanded="false">File</span>
+    <ul role="menu" aria-label="File" hidden>
+      <li role="none"><span role="menuitem" tabindex="-1">New</span></li>
+      <li role="none"><span role="menuitem" tabindex="-1">Open</span></li>
+      <li role="none"><span role="menuitem" tabindex="-1" aria-haspopup="menu" aria-expanded="false">Recent</span>
+        <ul role="menu" aria-label="Recent" hidden>
+          <li role="none"><span role="menuitem" tabindex="-1">notes.txt</span></li>
+          <li role="none"><span role="menuitem" tabindex="-1">budget.xlsx</span></li>
+        </ul>
+      </li>
+      <li role="none"><span role="menuitem" tabindex="-1">Save</span></li>
+    </ul>
+  </li>
+  <li role="none"><span role="menuitem" tabindex="-1" aria-haspopup="menu" aria-expanded="false">Edit</span>
+    <ul role="menu" aria-label="Edit" hidden>
+      <li role="none"><span role="menuitem" tabindex="-1">Undo</span></li>
+      <li role="none"><span role="menuitem" tabindex="-1">Copy</span></li>
+      <li role="none"><span role="menuitem" tabindex="-1">Paste</span></li>
+    </ul>
+  </li>
+  <li role="none"><span role="menuitem" tabindex="-1" aria-haspopup="menu" aria-expanded="false">View</span>
+    <ul role="menu" aria-label="View" hidden>
+      <li role="none"><span role="menuitemcheckbox" tabindex="-1" aria-checked="false">Word wrap</span></li>
+      <li role="none"><span role="menuitemcheckbox" tabindex="-1" aria-checked="true">Status bar</span></li>
+      <li role="none"><span role="menuitemradio" tabindex="-1" aria-checked="true" data-group="zoom">Zoom 100 percent</span></li>
+      <li role="none"><span role="menuitemradio" tabindex="-1" aria-checked="false" data-group="zoom">Zoom 150 percent</span></li>
+    </ul>
+  </li>
+</ul>
+</section>
+
+<section aria-labelledby="h-menubutton">
+<h2 id="h-menubutton">Menu button and toolbar</h2>
+<button type="button" id="actions" aria-haspopup="menu" aria-expanded="false">Actions</button>
+<ul role="menu" aria-label="Actions" hidden>
+  <li role="none"><span role="menuitem" tabindex="-1">Archive</span></li>
+  <li role="none"><span role="menuitem" tabindex="-1">Mark as read</span></li>
+  <li role="none"><span role="menuitem" tabindex="-1">Delete</span></li>
+</ul>
+<div role="toolbar" aria-label="Formatting" id="toolbar">
+  <button type="button" tabindex="0" aria-pressed="false">Bold</button>
+  <button type="button" tabindex="-1" aria-pressed="false">Italic</button>
+  <button type="button" tabindex="-1" id="mute">Mute</button>
+</div>
+</section>
+
+<section aria-labelledby="h-tabs">
+<h2 id="h-tabs">Tabs</h2>
+<div role="tablist" aria-label="Account" id="tabs">
+  <button type="button" role="tab" id="tab-1" aria-selected="true" aria-controls="panel-1">Profile</button>
+  <button type="button" role="tab" id="tab-2" aria-selected="false" aria-controls="panel-2" tabindex="-1">Security</button>
+  <button type="button" role="tab" id="tab-3" aria-selected="false" aria-controls="panel-3" tabindex="-1">Billing</button>
+</div>
+<div role="tabpanel" id="panel-1" aria-labelledby="tab-1" tabindex="0">Profile settings go here.</div>
+<div role="tabpanel" id="panel-2" aria-labelledby="tab-2" tabindex="0" hidden>Security settings go here.</div>
+<div role="tabpanel" id="panel-3" aria-labelledby="tab-3" tabindex="0" hidden>Billing settings go here.</div>
+</section>
+
+<section aria-labelledby="h-disclosure">
+<h2 id="h-disclosure">Disclosure</h2>
+<button type="button" id="more" aria-expanded="false" aria-controls="more-text">Show delivery details</button>
+<div id="more-text" hidden>Delivery takes three working days.</div>
+<details><summary>Returns policy</summary><p>Returns are free for 30 days.</p></details>
+</section>
+
+<section aria-labelledby="h-fields">
+<h2 id="h-fields">Text fields</h2>
+<p><label>Name <input type="text" id="name" value="Ann"></label></p>
+<p><label>Password <input type="password" id="password" value="secret"></label></p>
+<p><label for="notes">Notes</label><br>
+<textarea id="notes" rows="4" cols="40">First line
+Second line
+Third line</textarea></p>
+<p><label>Quantity <input type="number" id="quantity" min="0" max="10" value="2"></label></p>
+<p><label>Delivery date <input type="date" id="date" value="2026-10-21"></label></p>
+</section>
+
+<section aria-labelledby="h-choices">
+<h2 id="h-choices">Choices</h2>
+<p><label>Country
+  <select id="country"><option>United Kingdom</option><option>Ireland</option><option>France</option></select>
+</label></p>
+<p><label for="fruit">Fruit, choose several</label><br>
+<select id="fruit" multiple size="3"><option selected>Apples</option><option>Pears</option><option>Plums</option></select></p>
+<fieldset><legend>Delivery speed</legend>
+  <label><input type="radio" name="speed" value="standard" checked> Standard</label>
+  <label><input type="radio" name="speed" value="express"> Express</label>
+  <label><input type="radio" name="speed" value="overnight"> Overnight</label>
+</fieldset>
+<p><label><input type="checkbox" id="flag"> Flag it</label></p>
+<fieldset><legend>Toppings</legend>
+  <div role="checkbox" tabindex="0" aria-checked="mixed" id="all-toppings">All toppings</div>
+  <label><input type="checkbox" class="topping" checked> Cheese</label>
+  <label><input type="checkbox" class="topping"> Olives</label>
+</fieldset>
+<p><button type="button" role="switch" aria-checked="false" id="wifi">Wi-Fi</button></p>
+</section>
+
+<section aria-labelledby="h-ranges">
+<h2 id="h-ranges">Sliders</h2>
+<p><label>Volume <input type="range" id="volume" min="0" max="100" step="5" value="40"></label></p>
+<p><span id="brightness-label">Brightness</span>
+  <span role="slider" tabindex="0" id="brightness" aria-labelledby="brightness-label"
+        aria-valuemin="0" aria-valuemax="100" aria-valuenow="50">50</span></p>
+</section>
+
+<section aria-labelledby="h-combo">
+<h2 id="h-combo">Combo box and list box</h2>
+<p><label for="colour">Colour</label>
+  <input type="text" id="colour" role="combobox" aria-autocomplete="list"
+         aria-expanded="false" aria-controls="colours" autocomplete="off"></p>
+<ul role="listbox" id="colours" aria-label="Colours" hidden>
+  <li role="option" id="c-red">Red</li>
+  <li role="option" id="c-green">Green</li>
+  <li role="option" id="c-blue">Blue</li>
+  <li role="option" id="c-black">Black</li>
+</ul>
+<p id="sizes-label">Size</p>
+<ul role="listbox" aria-labelledby="sizes-label" id="sizes">
+  <li role="option" tabindex="0" aria-selected="true">Small</li>
+  <li role="option" tabindex="-1" aria-selected="false">Medium</li>
+  <li role="option" tabindex="-1" aria-selected="false">Large</li>
+</ul>
+</section>
+
+<section aria-labelledby="h-tree">
+<h2 id="h-tree">Tree</h2>
+<ul role="tree" aria-label="Folders" id="tree">
+  <li role="treeitem" tabindex="0" aria-expanded="false"><span>Inbox</span>
+    <ul role="group">
+      <li role="treeitem" tabindex="-1"><span>Receipts</span></li>
+      <li role="treeitem" tabindex="-1"><span>Travel</span></li>
+    </ul>
+  </li>
+  <li role="treeitem" tabindex="-1"><span>Sent</span></li>
+  <li role="treeitem" tabindex="-1" aria-expanded="false"><span>Archive</span>
+    <ul role="group">
+      <li role="treeitem" tabindex="-1"><span>2025</span></li>
+    </ul>
+  </li>
+</ul>
+</section>
+
+<section aria-labelledby="h-grid">
+<h2 id="h-grid">Grid</h2>
+<table role="grid" aria-label="Scores" id="grid">
+  <tr><th>Player</th><th>Round 1</th><th>Round 2</th></tr>
+  <tr><td role="gridcell" tabindex="0">Ann</td><td role="gridcell" tabindex="-1">12</td><td role="gridcell" tabindex="-1">9</td></tr>
+  <tr><td role="gridcell" tabindex="-1">Ben</td><td role="gridcell" tabindex="-1">7</td><td role="gridcell" tabindex="-1">15</td></tr>
+</table>
+</section>
+
+<section aria-labelledby="h-dialog">
+<h2 id="h-dialog">Dialog and link</h2>
+<button type="button" id="open-dialog">Open the rename dialog</button>
+<dialog id="dialog" aria-labelledby="dialog-title">
+  <h3 id="dialog-title">Rename</h3>
+  <p><label>New name <input type="text" id="new-name" value="Report"></label></p>
+  <button type="button" id="dialog-ok">OK</button>
+  <button type="button" id="dialog-cancel">Cancel</button>
+</dialog>
+<p><a href="#top" id="top-link">Back to the top</a></p>
+</section>
+</main>
+
+<script>
+"use strict";
+const status = document.getElementById("status");
+function say(text) { status.textContent = text; }
+function label(element) { return element.firstChild.textContent.trim(); }
+
+// A row of items where one at a time is in the Tab order.
+function rove(items, index) {
+  items.forEach((item, i) => item.tabIndex = i === index ? 0 : -1);
+  items[index].focus();
+}
+function step(key, index, count, previous, next) {
+  if (key === previous) return (index - 1 + count) % count;
+  if (key === next) return (index + 1) % count;
+  if (key === "Home") return 0;
+  if (key === "End") return count - 1;
+  return null;
+}
+
+// ---- menus: the menu bar and the menu button share this --------------------
+const bar = document.getElementById("menubar");
+const barItems = [...bar.querySelectorAll(":scope > li > [role=menuitem]")];
+function itemsOf(menu) { return [...menu.querySelectorAll(":scope > li > [role^=menuitem]")]; }
+function submenuOf(item) {
+  const next = item.nextElementSibling;
+  return next && next.getAttribute("role") === "menu" ? next : null;
+}
+function menuOf(item) { return item.parentElement.parentElement; }
+function triggerOf(menu) { return menu.previousElementSibling; }
+function openMenu(trigger, last) {
+  const menu = submenuOf(trigger);
+  menu.hidden = false;
+  trigger.setAttribute("aria-expanded", "true");
+  const items = itemsOf(menu);
+  items[last ? items.length - 1 : 0].focus();
+}
+function closeMenu(trigger) {
+  const menu = submenuOf(trigger);
+  if (!menu) return;
+  menu.querySelectorAll("[aria-expanded=true]").forEach(closeMenu);
+  menu.hidden = true;
+  trigger.setAttribute("aria-expanded", "false");
+}
+function rootTrigger(item) {
+  let trigger = triggerOf(menuOf(item));
+  while (trigger.getAttribute("role") === "menuitem" && menuOf(trigger).getAttribute("role") === "menu") {
+    trigger = triggerOf(menuOf(trigger));
+  }
+  return trigger;
+}
+function activate(item) {
+  const role = item.getAttribute("role");
+  if (submenuOf(item)) { openMenu(item, false); return; }
+  if (role === "menuitemcheckbox") {
+    const on = item.getAttribute("aria-checked") !== "true";
+    item.setAttribute("aria-checked", String(on));
+    say(`${label(item)} ${on ? "on" : "off"}.`);
+    return;
+  }
+  if (role === "menuitemradio") {
+    menuOf(item).querySelectorAll(`[data-group=${item.dataset.group}]`)
+      .forEach(other => other.setAttribute("aria-checked", String(other === item)));
+    say(`${label(item)} chosen.`);
+    return;
+  }
+  const root = rootTrigger(item);
+  closeMenu(root);
+  root.focus();
+  say(`Chose ${label(item)}.`);
+}
+function barKey(event, item) {
+  const index = barItems.indexOf(item);
+  const moved = step(event.key, index, barItems.length, "ArrowLeft", "ArrowRight");
+  if (moved !== null) rove(barItems, moved);
+  else if (["ArrowDown", "Enter", " "].includes(event.key)) openMenu(item, false);
+  else if (event.key === "ArrowUp") openMenu(item, true);
+  else return;
+  event.preventDefault();
+}
+function menuKey(event, item) {
+  const menu = menuOf(item);
+  const items = itemsOf(menu);
+  const trigger = triggerOf(menu);
+  const onBar = barItems.includes(trigger);
+  const moved = step(event.key, items.indexOf(item), items.length, "ArrowUp", "ArrowDown");
+  if (moved !== null) items[moved].focus();
+  else if (event.key === "Enter" || event.key === " ") activate(item);
+  else if (event.key === "ArrowRight" && submenuOf(item)) openMenu(item, false);
+  else if (event.key === "ArrowLeft" && !onBar && trigger.getAttribute("role") === "menuitem") {
+    closeMenu(trigger);
+    trigger.focus();
+  } else if ((event.key === "ArrowRight" || event.key === "ArrowLeft") && onBar) {
+    const index = barItems.indexOf(trigger);
+    const next = barItems[(index + (event.key === "ArrowRight" ? 1 : -1) + barItems.length) % barItems.length];
+    closeMenu(trigger);
+    rove(barItems, barItems.indexOf(next));
+    openMenu(next, false);
+  } else if (event.key === "Escape") {
+    closeMenu(trigger);
+    trigger.focus();
+  } else if (event.key === "Tab") {
+    closeMenu(rootTrigger(item));
+    return;
+  } else return;
+  event.preventDefault();
+}
+document.addEventListener("keydown", event => {
+  const item = event.target.closest("[role^=menuitem]");
+  if (!item) return;
+  if (menuOf(item).getAttribute("role") === "menubar") barKey(event, item);
+  else menuKey(event, item);
+});
+document.addEventListener("click", event => {
+  const item = event.target.closest("[role^=menuitem]");
+  if (!item) return;
+  if (menuOf(item).getAttribute("role") === "menubar") {
+    if (item.getAttribute("aria-expanded") === "true") closeMenu(item);
+    else { barItems.forEach(closeMenu); openMenu(item, false); }
+  } else activate(item);
+});
+// A menu closes when focus leaves it and its trigger.
+document.addEventListener("focusin", event => {
+  document.querySelectorAll("[aria-haspopup=menu][aria-expanded=true]").forEach(trigger => {
+    if (trigger !== event.target && !submenuOf(trigger).contains(event.target)) closeMenu(trigger);
+  });
+});
+
+const actions = document.getElementById("actions");
+actions.addEventListener("keydown", event => {
+  if (["ArrowDown", "Enter", " "].includes(event.key)) openMenu(actions, false);
+  else if (event.key === "ArrowUp") openMenu(actions, true);
+  else return;
+  event.preventDefault();
+});
+actions.addEventListener("click", () => {
+  if (actions.getAttribute("aria-expanded") === "true") closeMenu(actions);
+  else openMenu(actions, false);
+});
+
+// ---- toolbar ----------------------------------------------------------------
+const tools = [...document.querySelectorAll("#toolbar button")];
+document.getElementById("toolbar").addEventListener("keydown", event => {
+  const moved = step(event.key, tools.indexOf(event.target), tools.length, "ArrowLeft", "ArrowRight");
+  if (moved === null) return;
+  rove(tools, moved);
+  event.preventDefault();
+});
+tools.forEach(button => button.addEventListener("click", () => {
+  if (button.id === "mute") {
+    button.textContent = button.textContent === "Mute" ? "Unmute" : "Mute";
+    say(button.textContent === "Mute" ? "Sound on." : "Sound off.");
+    return;
+  }
+  const on = button.getAttribute("aria-pressed") !== "true";
+  button.setAttribute("aria-pressed", String(on));
+  say(`${button.textContent} ${on ? "on" : "off"}.`);
+}));
+
+// ---- tabs, selection following focus ---------------------------------------
+const tabs = [...document.querySelectorAll("[role=tab]")];
+function chooseTab(index) {
+  tabs.forEach((tab, i) => {
+    tab.setAttribute("aria-selected", String(i === index));
+    document.getElementById(tab.getAttribute("aria-controls")).hidden = i !== index;
+  });
+  rove(tabs, index);
+}
+document.getElementById("tabs").addEventListener("keydown", event => {
+  const moved = step(event.key, tabs.indexOf(event.target), tabs.length, "ArrowLeft", "ArrowRight");
+  if (moved === null) return;
+  chooseTab(moved);
+  event.preventDefault();
+});
+tabs.forEach((tab, i) => tab.addEventListener("click", () => chooseTab(i)));
+
+// ---- disclosure ---------------------------------------------------------------
+const more = document.getElementById("more");
+more.addEventListener("click", () => {
+  const open = more.getAttribute("aria-expanded") !== "true";
+  more.setAttribute("aria-expanded", String(open));
+  document.getElementById("more-text").hidden = !open;
+});
+
+// ---- the part-ticked checkbox and the switch ------------------------------
+const all = document.getElementById("all-toppings");
+const toppings = [...document.querySelectorAll(".topping")];
+function syncAll() {
+  const ticked = toppings.filter(box => box.checked).length;
+  all.setAttribute("aria-checked", ticked === 0 ? "false" : ticked === toppings.length ? "true" : "mixed");
+}
+function toggleAll() {
+  const tick = all.getAttribute("aria-checked") !== "true";
+  toppings.forEach(box => box.checked = tick);
+  syncAll();
+  say(tick ? "All toppings ticked." : "No toppings.");
+}
+all.addEventListener("click", toggleAll);
+all.addEventListener("keydown", event => {
+  if (event.key !== " ") return;
+  toggleAll();
+  event.preventDefault();
+});
+toppings.forEach(box => box.addEventListener("change", syncAll));
+const wifi = document.getElementById("wifi");
+wifi.addEventListener("click", () => {
+  const on = wifi.getAttribute("aria-checked") !== "true";
+  wifi.setAttribute("aria-checked", String(on));
+  say(`Wi-Fi ${on ? "on" : "off"}.`);
+});
+
+// ---- the ARIA slider, which has no value text of its own --------------------
+const brightness = document.getElementById("brightness");
+brightness.addEventListener("keydown", event => {
+  let now = Number(brightness.getAttribute("aria-valuenow"));
+  if (event.key === "ArrowRight" || event.key === "ArrowUp") now = Math.min(100, now + 10);
+  else if (event.key === "ArrowLeft" || event.key === "ArrowDown") now = Math.max(0, now - 10);
+  else if (event.key === "Home") now = 0;
+  else if (event.key === "End") now = 100;
+  else return;
+  brightness.setAttribute("aria-valuenow", String(now));
+  brightness.textContent = String(now);
+  event.preventDefault();
+});
+
+// ---- combo box: focus stays in the box, the active option is a descendant ---
+const colour = document.getElementById("colour");
+const colourList = document.getElementById("colours");
+const colourOptions = [...colourList.querySelectorAll("[role=option]")];
+let active = -1;
+function shown() { return colourOptions.filter(option => !option.hidden); }
+function showList(open) {
+  colourList.hidden = !open;
+  colour.setAttribute("aria-expanded", String(open));
+  if (!open) { active = -1; colour.removeAttribute("aria-activedescendant"); }
+}
+function mark(index) {
+  const options = shown();
+  active = index;
+  options.forEach((option, i) => option.setAttribute("aria-selected", String(i === index)));
+  colour.setAttribute("aria-activedescendant", options[index].id);
+}
+colour.addEventListener("input", () => {
+  const typed = colour.value.toLowerCase();
+  colourOptions.forEach(option => option.hidden = !option.textContent.toLowerCase().startsWith(typed));
+  showList(shown().length > 0);
+});
+colour.addEventListener("keydown", event => {
+  const options = shown();
+  if (event.key === "ArrowDown" || event.key === "ArrowUp") {
+    if (colourList.hidden) showList(true);
+    if (!options.length) return;
+    const down = event.key === "ArrowDown";
+    mark(active < 0 ? (down ? 0 : options.length - 1)
+                    : (active + (down ? 1 : -1) + options.length) % options.length);
+  } else if (event.key === "Enter" && active >= 0) {
+    colour.value = options[active].textContent;
+    showList(false);
+    say(`Colour ${colour.value}.`);
+  } else if (event.key === "Escape" && !colourList.hidden) {
+    showList(false);
+  } else return;
+  event.preventDefault();
+});
+colour.addEventListener("blur", () => showList(false));
+
+// ---- list box, selection following focus -----------------------------------
+const sizes = [...document.querySelectorAll("#sizes [role=option]")];
+document.getElementById("sizes").addEventListener("keydown", event => {
+  const moved = step(event.key, sizes.indexOf(event.target), sizes.length, "ArrowUp", "ArrowDown");
+  if (moved === null) return;
+  sizes.forEach((option, i) => option.setAttribute("aria-selected", String(i === moved)));
+  rove(sizes, moved);
+  event.preventDefault();
+});
+
+// ---- tree -------------------------------------------------------------------------
+const tree = document.getElementById("tree");
+function visibleItems() {
+  return [...tree.querySelectorAll("[role=treeitem]")].filter(item => {
+    for (let up = item.parentElement.closest("[role=treeitem]"); up; up = up.parentElement.closest("[role=treeitem]")) {
+      if (up.getAttribute("aria-expanded") === "false") return false;
+    }
+    return true;
+  });
+}
+function focusTree(item) {
+  tree.querySelectorAll("[role=treeitem]").forEach(other => other.tabIndex = other === item ? 0 : -1);
+  item.focus();
+}
+tree.addEventListener("keydown", event => {
+  const item = event.target.closest("[role=treeitem]");
+  const items = visibleItems();
+  const expanded = item.getAttribute("aria-expanded");
+  const moved = step(event.key, items.indexOf(item), items.length, "ArrowUp", "ArrowDown");
+  if (moved !== null) focusTree(items[moved]);
+  else if (event.key === "ArrowRight" && expanded === "false") item.setAttribute("aria-expanded", "true");
+  else if (event.key === "ArrowRight" && expanded === "true") focusTree(item.querySelector("[role=treeitem]"));
+  else if (event.key === "ArrowLeft" && expanded === "true") item.setAttribute("aria-expanded", "false");
+  else if (event.key === "ArrowLeft" && item.parentElement.closest("[role=treeitem]")) {
+    focusTree(item.parentElement.closest("[role=treeitem]"));
+  } else if (event.key === "Enter") say(`Opened ${label(item)}.`);
+  else return;
+  event.preventDefault();
+});
+
+// ---- grid ---------------------------------------------------------------------------
+const rows = [...document.querySelectorAll("#grid tr")].slice(1)
+  .map(row => [...row.querySelectorAll("[role=gridcell]")]);
+document.getElementById("grid").addEventListener("keydown", event => {
+  const r = rows.findIndex(row => row.includes(event.target));
+  if (r < 0) return;
+  let c = rows[r].indexOf(event.target);
+  let row = r;
+  if (event.key === "ArrowRight") c = Math.min(c + 1, rows[r].length - 1);
+  else if (event.key === "ArrowLeft") c = Math.max(c - 1, 0);
+  else if (event.key === "ArrowDown") row = Math.min(r + 1, rows.length - 1);
+  else if (event.key === "ArrowUp") row = Math.max(r - 1, 0);
+  else return;
+  rows.flat().forEach(cell => cell.tabIndex = -1);
+  rows[row][c].tabIndex = 0;
+  rows[row][c].focus();
+  event.preventDefault();
+});
+
+// ---- dialog --------------------------------------------------------------------------
+const dialog = document.getElementById("dialog");
+const opener = document.getElementById("open-dialog");
+opener.addEventListener("click", () => dialog.showModal());
+// A FAULT KEPT ON PURPOSE, as on many real sites: said while the modal is
+// still open, when the rest of the page is inert, so no announcement fires.
+document.getElementById("dialog-ok").addEventListener("click", () => {
+  say(`Renamed to ${document.getElementById("new-name").value}.`);
+  dialog.close();
+});
+document.getElementById("dialog-cancel").addEventListener("click", () => dialog.close());
+dialog.addEventListener("close", () => opener.focus());
+</script>
+</body>
+</html>

@@ -1,0 +1,9 @@
+# The app's modules import each other by bare name from Project, and the
+# tests from tests, so ruff needs both to tell first-party imports from
+# third-party ones.
+src = ["Project", "tests", "DevTools"]
+target-version = "py312"
+
+[lint.isort]
+# Two blank lines between the imports and the code, as everywhere here.
+lines-after-imports = 2

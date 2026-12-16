@@ -1,0 +1,52 @@
+"""On a Mac, Claude Code's folder is put on the shell's PATH once, in the
+login shell's profile. The Mac half is plain Python, so it is tested here on
+any system, in a home folder of the test's own."""
+
+import os
+
+import pytest
+
+from mac import updater as mac_updater
+
+
+@pytest.fixture
+def home(tmp_path, monkeypatch):
+    monkeypatch.setattr(os.path, "expanduser",
+                        lambda p: str(tmp_path) + p[1:] if p.startswith("~") else p)
+    monkeypatch.setattr(mac_updater, "_login_shell", lambda: "zsh")
+    return tmp_path
+
+
+def _bin(home):
+    return os.path.join(str(home), ".local", "bin")
+
+
+def test_the_folder_is_added_once_in_the_home_form(home):
+    assert mac_updater.add_to_user_path(_bin(home)) is True
+    assert mac_updater.add_to_user_path(_bin(home)) is False
+    text = (home / ".zprofile").read_text(encoding="utf-8")
+    assert text.count("export PATH=") == 1
+    assert 'export PATH="$HOME' in text and ":$PATH" in text
+
+
+def test_a_profile_that_already_names_it_is_left_alone(home):
+    mine = 'export PATH="$HOME/.local/bin:$PATH"\n'.replace("/", os.sep)
+    (home / ".zprofile").write_text(mine, encoding="utf-8")
+    assert mac_updater.add_to_user_path(_bin(home)) is False
+    assert (home / ".zprofile").read_text(encoding="utf-8") == mine
+
+
+def test_an_existing_profile_keeps_its_lines(home):
+    (home / ".zprofile").write_text("alias ll='ls -l'", encoding="utf-8")
+    assert mac_updater.add_to_user_path(_bin(home)) is True
+    text = (home / ".zprofile").read_text(encoding="utf-8")
+    assert text.startswith("alias ll='ls -l'\n")
+
+
+def test_bash_has_its_own_profile_and_another_shell_is_not_guessed_at(
+        home, monkeypatch):
+    monkeypatch.setattr(mac_updater, "_login_shell", lambda: "bash")
+    assert mac_updater.add_to_user_path(_bin(home)) is True
+    assert (home / ".bash_profile").exists()
+    monkeypatch.setattr(mac_updater, "_login_shell", lambda: "fish")
+    assert mac_updater.add_to_user_path(_bin(home) + "2") is False

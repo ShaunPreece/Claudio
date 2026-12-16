@@ -1,0 +1,84 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Travel form test</title>
+<!--
+A travel form for trying Self Drive's "your turn" step (`your_turn`): fields
+Claude fills, fields the user fills, and a submit that only says it was sent.
+Nothing here is sent anywhere.
+FAULTS KEPT ON PURPOSE, as real forms have them: the passport number, expiry
+date and security code fields have no label, only text beside them, so a
+screen reader reads each as just "edit". The expiry date's format is shown
+and nowhere else.
+Leaving the password or the security code with too little in it shows a
+message under the field, announced as an alert, as many forms do.
+-->
+<style>
+  body { font-family: Segoe UI, sans-serif; margin: 1rem 2rem; max-width: 40rem; }
+  .row { margin: .8rem 0; }
+  .hint { color: #555; font-size: .9rem; }
+  .error { color: #b00020; }
+  :focus { outline: 3px solid #005fcc; }
+</style>
+</head>
+<body>
+<main>
+<h1>Travel details</h1>
+<p>Fill in your details for the trip. Fields marked with a star are required.</p>
+<form id="form" autocomplete="off">
+  <div class="row"><label>Full name, as on your passport *
+    <input type="text" id="name" required></label></div>
+
+  <div class="row"><span>Passport number *</span>
+    <input type="text" id="passport" maxlength="9" required>
+    <div class="hint">9 characters, letters and numbers</div></div>
+
+  <div class="row"><span>Passport expiry date *</span>
+    <input type="text" id="expiry" maxlength="5" size="6" required>
+    <span class="hint">MM/YY</span></div>
+
+  <div class="row"><label>Nationality
+    <select id="nationality">
+      <option value="">Choose</option>
+      <option>British</option><option>Irish</option><option>French</option>
+      <option>American</option>
+    </select></label></div>
+
+  <div class="row"><label>Create a password for your booking *
+    <input type="password" id="password" required></label>
+    <div class="hint">At least 8 characters, with a number</div>
+    <div class="error" role="alert" id="password-error"></div></div>
+
+  <div class="row"><span>Card security code *</span>
+    <input type="text" id="cvc" maxlength="4" size="5" inputmode="numeric" required>
+    <div class="hint">The 3 digits on the back of your card</div>
+    <div class="error" role="alert" id="cvc-error"></div></div>
+
+  <div class="row"><button type="submit">Submit</button></div>
+</form>
+<p role="status" id="status"></p>
+</main>
+<script>
+function check(id, test, message) {
+  var field = document.getElementById(id);
+  field.addEventListener("blur", function () {
+    document.getElementById(id + "-error").textContent =
+      field.value && !test(field.value) ? message : "";
+  });
+}
+check("password", function (v) { return v.length >= 8 && /[0-9]/.test(v); },
+      "Your password needs at least 8 characters, with a number.");
+check("cvc", function (v) { return /^[0-9]{3}$/.test(v); },
+      "The security code must be 3 digits.");
+document.getElementById("form").addEventListener("submit", function (event) {
+  event.preventDefault();
+  var missing = Array.prototype.filter.call(
+    this.querySelectorAll("[required]"), function (f) { return !f.value; });
+  document.getElementById("status").textContent = missing.length
+    ? missing.length + " required fields are empty."
+    : "Form sent. Nothing was really sent anywhere.";
+});
+</script>
+</body>
+</html>
