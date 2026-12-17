@@ -411,6 +411,12 @@ class NativeChannel(DesktopChannel):
             now = self._browser_windows(bundle_id)
             changed = next((window for window, title in now.items()
                             if before.get(window) != title), None)
+            if changed is None:
+                # A page already open in a tab: the browser switches to that
+                # tab and nothing retitles, so the window is known by the
+                # address its page shows.
+                changed = next((window for window in now
+                                if _shows_address(window, address)), None)
             if changed is not None:
                 # THE ADDRESS, NOT THE WINDOW TITLE, which can still be the
                 # old page's while the new one loads. The window becomes the
@@ -1174,6 +1180,19 @@ class NativeChannel(DesktopChannel):
                      ax.walk_all(window.element, limit=2000)
                      if ax.read(element, "AXRole") == "AXScrollBar")
         return tuple(item.box for item in found), bars
+
+
+def _shows_address(window, address):
+    """Whether the browser window's page is at `address` (an NSURL). Only the
+    tab on show has a web area, and it comes before the toolbar in the walk
+    (Safari's is the seventh element), so a short walk finds it."""
+    for element in ax.walk_all(window, 50):
+        if ax.read(element, "AXRole") == "AXWebArea":
+            shown = ax.read(element, "AXURL")
+            return shown is not None and (
+                str(shown.absoluteString()).rstrip("/")
+                == str(address.absoluteString()).rstrip("/"))
+    return False
 
 
 def _opened(element, title):

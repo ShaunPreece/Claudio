@@ -428,3 +428,15 @@ def test_a_steppers_field_is_left_so_the_app_takes_it(channel, monkeypatch):
     monkeypatch.setattr(ax, "value_text", lambda e: e.attrs.get("AXValue"))
     channel.set_field(target, 1, "5")
     assert ("AXFocused", True) in stepper.done
+
+
+def test_a_browser_window_is_known_by_the_address_its_page_shows(channel):
+    from AppKit import NSURL
+    page = Element("AXWebArea",
+                   AXURL=NSURL.URLWithString_("http://127.0.0.1:8765/form.html"))
+    window = Element("AXWindow", AXChildren=[Element("AXGroup",
+                                                     AXChildren=[page])])
+    assert native._shows_address(
+        window, NSURL.URLWithString_("http://127.0.0.1:8765/form.html"))
+    assert not native._shows_address(
+        window, NSURL.URLWithString_("http://127.0.0.1:8765/other.html"))
