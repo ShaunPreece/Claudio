@@ -1,9 +1,13 @@
 """What the target says to VoiceOver on its own: its
-AXAnnouncementRequested notifications, heard through an AXObserver on its
-app. The Mac counterpart of `win/selfdrive/announcements.py`.
+AXAnnouncementRequested notifications and its live regions, heard through an
+AXObserver on its app. The Mac counterpart of `win/selfdrive/announcements.py`.
 
   - AN OBSERVER ON ANOTHER APP HEARS ITS ANNOUNCEMENTS, text and priority
     both (DevTools/ax_announce_probe.py).
+  - A WEB PAGE'S LIVE REGION IS NOT AN ANNOUNCEMENT. Safari posts
+    AXLiveRegionChanged for a role="alert" that fills, with no text: the
+    words are read from the region (DevTools/ax_announce_probe.py Safari,
+    with DevTools/selfdrive_form.html's password alert).
   - THE WHOLE APP IS WATCHED, not one window: macOS reports by app, and a
     dialog the target opens is a window of its own in the same app.
   - ITS OWN THREAD AND RUN LOOP. The observer's callbacks arrive on the run
@@ -13,6 +17,7 @@ app. The Mac counterpart of `win/selfdrive/announcements.py`.
 import threading
 
 from applog import log
+from . import ax as reading
 from selfdrive.heard import Heard
 
 
@@ -20,6 +25,21 @@ from selfdrive.heard import Heard
 _START_TIMEOUT = 5.0
 # How often the listening thread's run loop wakes to check for `stop`.
 _POLL = 0.25
+
+_LIVE_REGION = "AXLiveRegionChanged"
+_NOTIFICATIONS = ("AXAnnouncementRequested", _LIVE_REGION)
+# The most elements of one live region read for its words.
+_REGION_LIMIT = 50
+
+
+def region_text(element):
+    """The words of a live region: its static texts in reading order, or
+    its own value when it holds no text of its own."""
+    words = [reading._text(reading.read(part, "AXValue"))
+             for part in reading.walk_all(element, _REGION_LIMIT)
+             if reading.read(part, "AXRole") == "AXStaticText"]
+    return " ".join(word for word in words if word) or reading._text(
+        reading.read(element, "AXValue"))
 
 
 class Listener(Heard):
@@ -59,7 +79,10 @@ class Listener(Heard):
             # signature, never a bound method.
             @objc.callbackFor(ax.AXObserverCreateWithInfoCallback)
             def callback(observer, element, notification, info, refcon):
-                self._on_announcement(info)
+                if notification == _LIVE_REGION:
+                    self._on_live_region(element)
+                else:
+                    self._on_announcement(info)
 
             self._callback = callback
             err, observer = ax.AXObserverCreateWithInfoCallback(
@@ -68,10 +91,12 @@ class Listener(Heard):
                 log(f"announcements: no observer for {self._pid}: {err}")
                 return
             app = ax.AXUIElementCreateApplication(self._pid)
-            err = ax.AXObserverAddNotification(
-                observer, app, "AXAnnouncementRequested", None)
-            if err != ax.kAXErrorSuccess:
-                log(f"announcements: not watching {self._pid}: {err}")
+            watched = [name for name in _NOTIFICATIONS
+                       if ax.AXObserverAddNotification(observer, app, name,
+                                                       None)
+                       == ax.kAXErrorSuccess]
+            if not watched:
+                log(f"announcements: not watching {self._pid}")
                 return
             source = ax.AXObserverGetRunLoopSource(observer)
             cf.CFRunLoopAddSource(cf.CFRunLoopGetCurrent(), source,
@@ -79,14 +104,21 @@ class Listener(Heard):
             self._ready.set()
             while not self._stop.is_set():
                 cf.CFRunLoopRunInMode(cf.kCFRunLoopDefaultMode, _POLL, False)
-            ax.AXObserverRemoveNotification(observer, app,
-                                            "AXAnnouncementRequested")
+            for name in watched:
+                ax.AXObserverRemoveNotification(observer, app, name)
             cf.CFRunLoopRemoveSource(cf.CFRunLoopGetCurrent(), source,
                                      cf.kCFRunLoopDefaultMode)
         except Exception as exc:
             log(f"announcements: listening failed: {exc}")
         finally:
             self._ready.set()
+
+    def _on_live_region(self, element):
+        # Nothing may raise out of an observer callback.
+        try:
+            self._keep(region_text(element))
+        except Exception as exc:
+            log(f"announcements: live region not kept: {exc}")
 
     def _on_announcement(self, info):
         # Nothing may raise out of an observer callback.
