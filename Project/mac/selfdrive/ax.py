@@ -362,12 +362,19 @@ def _children(element):
 
 
 def walk_all(root, limit=_WALK_LIMIT):
-    """Every element under `root`, root first, in reading order."""
+    """Every element under `root`, root first, in reading order, each once.
+
+    A TREE CAN HOLD A CYCLE. Safari's date field has a stepper that lists
+    itself among its own children once the page has shown a modal dialog,
+    so a walk that does not remember where it has been circles it until the
+    cap and reads nothing after it."""
     stack = [root]
-    count = 0
-    while stack and count < limit:
+    walked = set()
+    while stack and len(walked) < limit:
         element = stack.pop()
-        count += 1
+        if element in walked:
+            continue
+        walked.add(element)
         yield element
         stack.extend(reversed(_children(element)))
 
@@ -407,11 +414,14 @@ def _numbered(window, app):
     parts = set()
 
     def visit(root, popup):
+        # Remembers where it has been for the reason `walk_all` does.
         stack = [root]
-        count = 0
-        while stack and count < _WALK_LIMIT:
+        walked = set()
+        while stack and len(walked) < _WALK_LIMIT:
             element = stack.pop()
-            count += 1
+            if element in walked:
+                continue
+            walked.add(element)
             role = read(element, "AXRole")
             if role == "AXMenu" and not popup:
                 menus.append(element)

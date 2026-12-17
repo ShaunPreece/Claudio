@@ -59,6 +59,18 @@ def test_an_open_menu_is_numbered_after_the_window_and_marked():
     assert [item.popup for item in found] == [False, False, True]
 
 
+def test_a_control_listing_itself_as_its_own_child_ends_no_reading():
+    stepper = Element("AXIncrementor")
+    stepper.attrs["AXChildren"] = [stepper]
+    date = Element("AXDateTimeArea", [stepper], AXTitle="Delivery date",
+                   AXRoleDescription="date time area")
+    window, app = _window(date, Element("AXButton", AXTitle="OK",
+                                        AXRoleDescription="button"))
+    assert _names(ax.read_window(window, app)) == [
+        (1, "date time area", "Delivery date"), (2, "button", "OK")]
+    assert len(list(ax.walk_all(stepper))) == 1
+
+
 def test_a_number_naming_another_control_now_is_refused():
     window, app = _window(Element("AXButton", AXTitle="Delete",
                                   AXRoleDescription="button"))

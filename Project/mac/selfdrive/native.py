@@ -110,6 +110,17 @@ def _settable(element, attribute):
     return err == ax.ax.kAXErrorSuccess and bool(settable)
 
 
+def _first_focusable_cell(row, role):
+    """The first cell of a row that takes focus, or None for anything but a
+    row. A web page's grid row (role="row" of role="grid") takes neither
+    selection nor focus; its cells take focus."""
+    if role != "AXRow":
+        return None
+    return next((cell for cell in ax.read(row, "AXChildren") or ()
+                 if ax.read(cell, "AXRole") == "AXCell"
+                 and _settable(cell, "AXFocused")), None)
+
+
 def _typed_value(role, text):
     """What AXValue takes for `text`: a number for a slider or a stepper,
     which refuse text, and the text itself elsewhere. None for a number
@@ -506,10 +517,13 @@ class NativeChannel(DesktopChannel):
             raise ChannelError(f"Nothing was done: {naming} is unavailable.")
         offered = _actions(element)
         press = next((name for name in _PRESSES if name in offered), None)
-        if self._numbered_role(target, index, element) == ax.OPTION:
+        numbered = self.numbered(target, index)
+        if numbered and numbered[0] == ax.OPTION:
             # A combo box's item is a text field offering AXConfirm, which
-            # it refuses: an option is chosen, never pressed.
+            # it refuses: an option is chosen, never pressed. Its own role
+            # would name it "text field", so it is named as the reading did.
             press = None
+            naming = f"option '{numbered[1]}'" if numbered[1] else "option"
         before = self._witness(window)
         state_before = _own_state(element)
         if ax.read(element, "AXRole") == "AXComboBox":
@@ -543,14 +557,22 @@ class NativeChannel(DesktopChannel):
         role = self._numbered_role(target, index, element)
         if ax.alive(element):
             changed = self._state_changed(element, role, state_before, what)
+            focusable = (element if _settable(element, "AXFocused")
+                         else _first_focusable_cell(element, role))
             if changed is None and (press is None or role in (
-                    ax.OPTION, "AXRow")) and _settable(element, "AXFocused"):
+                    ax.OPTION, "AXRow")) and focusable is not None:
                 # A web page's own tree, grid or list box takes AXSelected
-                # and ignores it: selection there follows focus.
-                ax.ax.AXUIElementSetAttributeValue(element, "AXFocused", True)
+                # and ignores it: selection there follows focus. A grid's row
+                # takes no focus at all, only its cells do.
+                ax.ax.AXUIElementSetAttributeValue(focusable, "AXFocused",
+                                                   True)
                 what = f"{what} by moving focus to it"
                 changed = self._state_changed(element, role, state_before,
                                               what, wait=True)
+                if changed is None and focusable is not element and (
+                        ax.read(focusable, "AXFocused") is True):
+                    return ActionResult(True, MOVED,
+                                        f"{what}: focus is in its first cell.")
             if changed is not None:
                 return changed
         return self._verdict(window, before, what)

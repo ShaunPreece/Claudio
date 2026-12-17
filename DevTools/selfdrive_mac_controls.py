@@ -13,10 +13,13 @@ whether an action reached the app, beside what Self Drive reported.
 IT OPENS A WINDOW AND TAKES THE FRONT, so ask before running it. Nothing is
 saved or sent anywhere.
 
-Run it with Claudio Dev's own Python, or VoiceOver announces the window as
-"Python":
+For a drive from the installed Claudio, run it with Claudio Dev's own
+Python, or VoiceOver announces the window as "Python":
   "$HOME/Applications/Claudio Dev.app/Contents/MacOS/python" \\
       DevTools/selfdrive_mac_controls.py
+For a drive from Claudio Dev, run it with `.venv/bin/python` instead: Self
+Drive leaves out every window of its own executable, so under Claudio Dev's
+Python the window is never listed.
 """
 
 

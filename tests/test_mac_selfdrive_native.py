@@ -69,6 +69,17 @@ def test_a_row_with_no_press_is_chosen_by_selecting_it(channel, monkeypatch):
     assert result.landed and "now selected" in result.detail
 
 
+def test_a_grid_row_that_takes_no_focus_puts_focus_in_its_first_cell(
+        channel, monkeypatch):
+    cell = Element("AXCell", settable={"AXFocused"})
+    row = Element("AXRow", settable={"AXSelected"}, AXSelected=False,
+                  AXTitle="Ben, 7, 15", AXChildren=[cell])
+    monkeypatch.setattr(native, "_own_state", lambda e: (None,))
+    result = channel.activate(_aim(channel, monkeypatch, row), 1)
+    assert cell.done == [("AXFocused", True)]
+    assert result.landed and "first cell" in result.detail
+
+
 def test_an_unavailable_control_is_left_alone(channel, monkeypatch):
     button = Element("AXButton", actions={"AXPress"}, AXEnabled=False)
     with pytest.raises(native.ChannelError):
@@ -401,8 +412,9 @@ def test_a_combo_box_option_is_chosen_not_confirmed(channel, monkeypatch):
                      settable=("AXSelected",), AXValue="Blue")
     target = _aim(channel, monkeypatch, option)
     channel._numbered["1"] = {1: (ax.OPTION, "Blue")}
-    channel.activate(target, 1)
+    result = channel.activate(target, 1)
     assert option.done[0] == ("AXSelected", True)
+    assert "option 'Blue'" in result.detail
 
 
 def test_a_steppers_field_is_left_so_the_app_takes_it(channel, monkeypatch):
