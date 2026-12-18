@@ -57,6 +57,13 @@ if not _MAC:
     datas += [(os.path.join(_PROJECT, "win", "selfdrive", "bin",
                             "nvdaControllerClient-LICENSE.txt"), ".")]
 
+# The menu bar item's picture, found beside mac/tray_image.py
+# (ProjectBuilds/make_icons.py draws it).
+if _MAC:
+    datas += [(os.path.join(_PROJECT, "mac", "icons", name),
+               os.path.join("mac", "icons"))
+              for name in ("menu_bar.png", "menu_bar@2x.png")]
+
 # Collect the Agent SDK. collect_all would also sweep in the ~230MB bundled
 # CLI that ships inside the package (claude_agent_sdk/_bundled/claude.exe on
 # Windows, _bundled/claude on macOS).
@@ -162,6 +169,9 @@ exe = EXE(
     disable_windowed_traceback=False,
     argv_emulation=False,
     target_arch=None,
+    # The Mac app's icon is the bundle's, below.
+    icon=None if _MAC else os.path.join(_ROOT, "ProjectAssets", "icons",
+                                        "Claudio.ico"),
     # build-mac.sh sets these. PyInstaller signs every collected binary with
     # them, inside out, which a signature applied to the finished bundle with
     # `codesign --deep` does not do reliably. With no identity it signs ad hoc,
@@ -192,6 +202,7 @@ if _MAC:
     app = BUNDLE(  # noqa: F821  (PyInstaller injects BUNDLE)
         coll,
         name="Claudio.app",
+        icon=os.path.join(_ROOT, "ProjectAssets", "icons", "Claudio.icns"),
         bundle_identifier="com.claudio.app",
         codesign_identity=os.environ.get("CLAUDIO_SIGN_IDENTITY") or None,
         entitlements_file=os.environ.get("CLAUDIO_ENTITLEMENTS") or None,

@@ -11,6 +11,9 @@ written once and cannot drift from what ships.
 Kept for the first Mac release's notes. The Windows build never reads this
 section, since its heading is not a version.
 
+- New: Claudio has its own icon, a speech bubble with sound waves, for the
+  app and its item in the menu bar or the notification area. On a Mac the
+  menu bar item follows the menu bar's colour.
 - New: on a Mac, Command and the key to the left of Z moves to your next
   Claudio window, and with Shift to the one before.
 - New: Claudio can update itself on a Mac. Check for Claudio updates
