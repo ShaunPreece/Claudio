@@ -761,6 +761,9 @@ class Run:
             if refusal is not None:
                 return refusal
             gate.announce_step(description)
+            refusal = self._paused_during(description, None)
+            if refusal is not None:
+                return refusal
             return self._perform(description, perform)
 
     # How often a turn checks whether focus has left the field.
@@ -995,6 +998,17 @@ class Run:
         if self.target is None:
             self.looked()
 
+    def _paused_during(self, description, stale):
+        """Refuse a step the user paused while it was being announced.
+
+        A pause in the announcement cuts the speech off, and the step would
+        still be performed once the announcement returned: the user hears
+        nothing of it, and a window brought forward takes focus from the
+        pause dialog. `stale` is the plan's state before the announcement,
+        so only a pause that arrived during it refuses the step."""
+        self._live_gate().hold(description)
+        return self._out_of_date() if stale is None else None
+
     def _mark_stale(self, why):
         # The first cause is kept: the refusal this produces is itself a
         # refused step, and must not replace the reason it was refused.
@@ -1224,6 +1238,7 @@ class Run:
         self._let_reader_finish()
         # Ungated is not unconditional: pause and stop still apply.
         self._live_gate().hold()
+        stale = self._stale
         try:
             if self._channel.is_front(target):
                 self._set_target(target)
@@ -1241,6 +1256,9 @@ class Run:
             # window that would not come forward.
             applog.log(f"open_target: narration raised {type(exc).__name__}: {exc}")
             raise
+        refusal = self._paused_during(description, stale)
+        if refusal is not None:
+            return refusal
         try:
             result = self._channel.focus(target)
         except channels.ChannelError as exc:

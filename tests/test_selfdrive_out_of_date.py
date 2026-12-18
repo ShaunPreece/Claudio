@@ -8,7 +8,7 @@ that is not there any more and must not run.
 
 from helpers import FakeGate, QuietChannel, bare_run
 from selfdrive import choices as hk
-from selfdrive.channel import MOVED, ActionResult, ChannelError
+from selfdrive.channel import MOVED, ActionResult, ChannelError, Target
 from selfdrive.run import DONE, REFUSED
 
 
@@ -132,3 +132,25 @@ def test_steps_that_work_carry_on():
     run.act("press Delete", run._channel.press("delete"))
     run.do("press Tab", run._channel.press("tab"))
     assert run._channel.performed == ["delete", "tab"]
+
+
+def test_a_window_is_not_brought_forward_after_a_pause_in_its_announcement():
+    run = bare_run(QuietChannel(), gate=FakeGate())
+    run._channel.is_front = lambda _target: False
+    focused = []
+    run._channel.focus = focused.append
+    run._narrator.announce = lambda *_a, **_kw: run._mark_stale(
+        "the user used their own keyboard or mouse")
+    out = run.open_target(Target(7, "Notepad"), "bring Notepad forward")
+    assert out["outcome"] == "refused" and focused == []
+
+
+def test_a_free_step_is_not_performed_after_a_pause_in_its_announcement():
+    run = bare_run(QuietChannel(), gate=FakeGate())
+    run.target = Target(7, "Notepad")
+    run._channel.is_front = lambda _target: True
+    run._gate.announce_step = lambda _d: run._mark_stale(
+        "the user used their own keyboard or mouse")
+    performed = []
+    out = run.do("press Tab", lambda: performed.append(True), guard=False)
+    assert out["outcome"] == "refused" and performed == []
