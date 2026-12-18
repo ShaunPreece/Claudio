@@ -91,8 +91,8 @@ _TAKES_NO_TEXT = {"AXButton", "AXCheckBox", "AXRadioButton", "AXPopUpButton",
                   "AXMenuItem"}
 
 # The attributes a control answers for itself with, in the order tried.
-# How many steps `_step_slider` takes at most: a slider of 0 to 100 in ones.
-_MOST_SLIDER_STEPS = 100
+# How many steps `_step_towards` takes at most: a slider of 0 to 100 in ones.
+_MOST_STEPS = 100
 _OWN_STATE = ("AXValue", "AXSelected", "AXExpanded", "AXDisclosing")
 # Actions that press, best first. A row offers none of them and is chosen
 # by selecting it (System Settings' sidebar).
@@ -689,20 +689,24 @@ class NativeChannel(DesktopChannel):
             return ActionResult(False, NO_CHANGE,
                                 f"{naming} takes a number, and {text!r} is "
                                 f"not one.")
+        stepper = _stepper_beside(element) if role == "AXTextField" else None
+        if stepper is not None:
+            # An AppKit field sends its action only when an edit ends, and
+            # neither an AXValue write nor a replaced selection followed by
+            # focus on the stepper counts as one: the field shows the new
+            # number while the app keeps the old. The stepper's own steps
+            # reach the app each time.
+            stepped = self._step_towards(stepper, naming, text)
+            if stepped is not None:
+                return stepped
         err = ax.ax.AXUIElementSetAttributeValue(element, "AXValue", value)
         if err != ax.ax.kAXErrorSuccess:
             if role == "AXSlider":
-                stepped = self._step_slider(element, naming, text)
+                stepped = self._step_towards(element, naming, text)
                 if stepped is not None:
                     return stepped
             return ActionResult(False, NO_CHANGE,
                                 f"{naming} refused the text (error {err}).")
-        stepper = _stepper_beside(element)
-        if stepper is not None and _settable(stepper, "AXFocused"):
-            # A stepper's field takes what is typed only when editing ends,
-            # as leaving the field does; until then the app still holds the
-            # old number. AXConfirm is offered and does not end it.
-            ax.ax.AXUIElementSetAttributeValue(stepper, "AXFocused", True)
         deadline = time.monotonic() + _SETTLE_FOR
         while True:
             now = ax.value_text(element)
@@ -721,7 +725,7 @@ class NativeChannel(DesktopChannel):
                 f"what is in it, so it cannot be read back.",
                 action=f"put the text into {naming}")
         if ax.read(element, "AXRole") == "AXSlider":
-            stepped = self._step_slider(element, naming, text)
+            stepped = self._step_towards(element, naming, text)
             if stepped is not None:
                 return stepped
         shown = ax.one_line(now, 80) if now else "nothing"
@@ -763,9 +767,10 @@ class NativeChannel(DesktopChannel):
                             f"set {naming} to {wanted}, but it shows {shown}.")
 
     @staticmethod
-    def _step_slider(element, naming, text):
-        """A slider a web page draws itself takes AXValue and ignores it, but
-        moves by its increment and decrement actions, as VoiceOver moves it.
+    def _step_towards(element, naming, text):
+        """Move a slider or a stepper by its increment and decrement
+        actions, as VoiceOver moves it: a slider a web page draws itself
+        takes AXValue and ignores it, and a stepper's value cannot be set.
         Stepped towards `text` until it reaches or passes it, or stops
         moving. None when `text` is not a number or it offers no steps."""
         try:
@@ -773,9 +778,10 @@ class NativeChannel(DesktopChannel):
         except ValueError:
             return None
         offered = _actions(element)
-        if not {"AXIncrement", "AXDecrement"} <= offered:
+        if not {"AXIncrement", "AXDecrement"} <= offered or not isinstance(
+                ax.read(element, "AXValue"), (int, float)):
             return None
-        for _ in range(_MOST_SLIDER_STEPS):
+        for _ in range(_MOST_STEPS):
             now = ax.read(element, "AXValue")
             if not isinstance(now, (int, float)) or now == wanted:
                 break

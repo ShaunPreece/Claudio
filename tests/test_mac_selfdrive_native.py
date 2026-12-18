@@ -417,17 +417,25 @@ def test_a_combo_box_option_is_chosen_not_confirmed(channel, monkeypatch):
     assert "option 'Blue'" in result.detail
 
 
-def test_a_steppers_field_is_left_so_the_app_takes_it(channel, monkeypatch):
-    field = Element("AXTextField", actions=("AXConfirm",),
-                    settable=("AXValue",), AXTitle="Quantity")
-    stepper = Element("AXIncrementor", settable=("AXFocused",),
-                      AXTitle="Quantity")
-    group = Element("AXGroup", AXChildren=[field, stepper])
-    field.attrs["AXParent"] = group
+def test_a_steppers_field_is_set_by_its_steppers_steps(channel, monkeypatch):
+    field = Element("AXTextField", settable=("AXValue", "AXSelectedText"),
+                    AXTitle="Quantity", AXValue="3")
+    stepper = Element("AXIncrementor", actions=("AXIncrement", "AXDecrement"),
+                      AXTitle="Quantity", AXValue=3.0)
+    field.attrs["AXParent"] = Element("AXGroup", AXChildren=[field, stepper])
     target = _aim(channel, monkeypatch, field)
     monkeypatch.setattr(ax, "value_text", lambda e: e.attrs.get("AXValue"))
-    channel.set_field(target, 1, "5")
-    assert ("AXFocused", True) in stepper.done
+
+    def step(e, action):
+        e.done.append(action)
+        e.attrs["AXValue"] += 1 if action == "AXIncrement" else -1
+        field.attrs["AXValue"] = str(int(e.attrs["AXValue"]))
+        return ax.ax.kAXErrorSuccess
+
+    monkeypatch.setattr(ax.ax, "AXUIElementPerformAction", step)
+    result = channel.set_field(target, 1, "5")
+    assert stepper.done == ["AXIncrement", "AXIncrement"]
+    assert field.done == [] and result.landed
 
 
 def test_a_browser_window_is_known_by_the_address_its_page_shows(channel):
