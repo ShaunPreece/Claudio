@@ -45,3 +45,7 @@ class Step:
     # one with `restart`: Claudio holds back from the front until it is
     # answered. Called off the GUI thread.
     quit_offered: Callable[[], bool] = lambda: False
+    # Opens the settings page where the permission is switched on, for when
+    # `ask` brings up no window: a system that shows its prompt once only
+    # shows nothing to a second request. None where there is no such page.
+    open_settings: Callable[[], None] | None = None

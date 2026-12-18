@@ -43,6 +43,10 @@ POLL_MS = 250
 # How long the system's prompt is looked for to bring it forward. Picked,
 # well past the moment or two macOS takes to open it.
 PROMPT_WITHIN_S = 10
+# How long with no window from the system before the settings page is opened
+# instead (`Step.open_settings`). The prompt takes 0.3 s and the Accessibility
+# page 1.8 s on macOS 26.
+OPEN_SETTINGS_AFTER_S = 4
 # How often a permission switched on in the system's settings is looked for.
 WATCH_MS = 500
 # How long the settings page is looked for to put the keyboard on Claudio's
@@ -156,10 +160,11 @@ class WaitDialog(ThemedDialog):
                                         f"{exc!r}"),
                        owner=self, name=f"permission-{self._step.key}")
 
-    def _front_prompt(self, before, asked_at):
+    def _front_prompt(self, before, asked_at, page_opened=False):
         """The system's prompt, or the settings page, brought in front of
         this dialog as it opens: a prompt from a process that does not
-        activate itself otherwise opens behind and stays there."""
+        activate itself otherwise opens behind and stays there. With no
+        window at all, the settings page is opened instead."""
         if self._fronting is not None:
             self._fronting.Stop()
             self._fronting = None
@@ -169,12 +174,22 @@ class WaitDialog(ThemedDialog):
             _log(f"{self._step.key}: macOS's window brought forward after "
                  f"{time.monotonic() - asked_at:.1f}s")
             return
-        if time.monotonic() - asked_at >= PROMPT_WITHIN_S:
+        waited = time.monotonic() - asked_at
+        if waited >= PROMPT_WITHIN_S:
             _log(f"{self._step.key}: no window from macOS within "
                  f"{PROMPT_WITHIN_S}s")
             return
+        if (not page_opened and waited >= OPEN_SETTINGS_AFTER_S
+                and self._step.open_settings is not None):
+            page_opened = True
+            _log(f"{self._step.key}: no prompt after {waited:.1f}s, opening "
+                 f"the settings page")
+            try:
+                self._step.open_settings()
+            except Exception as exc:  # noqa: BLE001 - logged; the user can Skip
+                _log(f"{self._step.key}: opening the page failed: {exc!r}")
         self._fronting = wx.CallLater(POLL_MS, self._front_prompt, before,
-                                      asked_at)
+                                      asked_at, page_opened)
 
     def _point_at_switch(self, since):
         """Once the settings page is in front, the keyboard on Claudio's
