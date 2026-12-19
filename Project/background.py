@@ -94,24 +94,38 @@ def assistant_about(key, download_mb):
         "you say and what you type there are one conversation, in one "
         "folder in Documents, where a CLAUDE.md file holds standing "
         "instructions you can edit.\n\n"
-        "Switching it on downloads a voice to answer in and speech "
-        f"recognition, about {download_mb} megabytes, the first time. The "
-        "voice, the speed, the voice key and "
+        "Switching it on downloads speech recognition, about "
+        f"{download_mb} megabytes, the first time. {voice_choice_words()} "
+        "The voice, the speed, the voice key and "
         "the microphone timings are in App settings, under Voice."
     )
 
 
 def assistant_download_mb(model=None):
-    """Megabytes the assistant downloads when it is switched on: the voice it
-    answers in and the speech recognition model `model`, the saved one when
-    None.
+    """Megabytes the assistant always downloads when it is switched on: the
+    speech recognition model `model`, the saved one when None. Its voice is
+    asked for as it is switched on (`ui.feature_switches.set_up_voice`),
+    and only a natural voice adds to this: see `voice_choice_words`.
 
     Imported here rather than at the top: the voice packages are slow to load
     and most windows never reach them."""
-    from voice import kokoro, models
+    from voice import models
 
-    return kokoro.DOWNLOAD_MB + models.DOWNLOAD_MB[
-        model or settings.VOICE_MODEL.get()]
+    return models.DOWNLOAD_MB[model or settings.VOICE_MODEL.get()]
+
+
+def voice_choice_words():
+    """The sentence that follows a figure from `assistant_download_mb`, one
+    for every window that offers the switch."""
+    import features
+    from system_names import SYSTEM_VOICES
+    from voice import kokoro
+
+    light = (f"{SYSTEM_VOICES} and your screen reader need"
+             if features.ASSISTANT_THROUGH_READER else f"{SYSTEM_VOICES} need")
+    return (f"Claude's natural voice is another {kokoro.DOWNLOAD_MB} "
+            f"megabytes, and needs a fast {COMPUTER} to keep up. {light} "
+            "nothing more, and you choose as it is switched on.")
 
 
 def voice_input_download_mb(model):

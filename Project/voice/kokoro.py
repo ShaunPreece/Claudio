@@ -37,6 +37,9 @@ PREFIX = "kokoro:"
 # The setting for the system's default voice, on a Mac as on Windows. No
 # setting at all means the natural default below.
 WINDOWS_DEFAULT = "windows"
+# The setting for speaking through the user's own screen reader. Not a voice
+# name SAPI could ever report: those name a vendor and a language.
+SCREEN_READER = "screen reader"
 
 # (id, spoken label). Every English voice in voices-v1.0.bin: Kokoro's others
 # need their own phonemisers. Ids are language then gender, so bf_ is British
@@ -185,6 +188,33 @@ def download(progress=None, cancelled=None):
             _remove_quietly(part)
             raise OSError(f"{name} did not download correctly")
         os.replace(part, path)
+
+
+def has_files():
+    """Any of the natural voice on disk, a partial download included."""
+    return any(name in FILES or name.endswith(".part")
+               for name in os.listdir(folder()))
+
+
+def remove():
+    """Delete the downloaded files, partial ones included. Raises OSError
+    once every file has been tried, if one would not go.
+
+    A loaded Kokoro holds voices-v1.0.bin open, while the .onnx, read whole,
+    can be deleted under it (measured with kokoro-onnx 0.5.0). So on Windows
+    a process that has spoken in the natural voice within `UNLOAD_AFTER_S`
+    keeps that one file. What did go stays gone, and choosing a natural
+    voice again fetches only what is missing."""
+    here = folder()
+    failed = None
+    for name in os.listdir(here):
+        if name in FILES or name.endswith(".part"):
+            try:
+                os.remove(os.path.join(here, name))
+            except OSError as exc:
+                failed = exc
+    if failed is not None:
+        raise failed
 
 
 def _remove_quietly(path):

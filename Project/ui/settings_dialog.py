@@ -30,7 +30,15 @@ from chat import detail as chat_detail
 from selfdrive import choices as drive_choices
 from selfupdate import phrases as update_phrases
 from spoken import count_of
-from system_names import COMPUTER, OS_NAME, SHORTCUT_KEY, SIGN_IN, SYSTEM_VOICES
+from system_names import (
+    ASSISTANT_READERS,
+    COMPUTER,
+    OS_NAME,
+    SHORTCUT_KEY,
+    SIGN_IN,
+    SYSTEM_VOICE,
+    SYSTEM_VOICES,
+)
 from ui import window_chrome
 from ui.dark_mode import ThemedDialog
 from ui.lists import Choice
@@ -525,10 +533,14 @@ class SettingsDialog(ThemedDialog):
             "It is the Assistant on the Projects menu, so "
             f"{SHORTCUT_KEY} Shift A shows the conversation and "
             "lets you carry it on by typing. It listens with the voice key "
-            "on the Voice tab. Switching it on downloads a "
-            "voice and speech recognition the first time, about "
-            f"{background_switches.assistant_download_mb(self.voice_model)} "
-            "megabytes.")
+            "on the Voice tab. Switching it on downloads speech recognition "
+            "the first time, about "
+            f"{voice_models.DOWNLOAD_MB[self.voice_model]} megabytes, and "
+            f"Claude's natural voice, another {kokoro.DOWNLOAD_MB}, if that is "
+            f"the voice chosen below. {SYSTEM_VOICES}"
+            + (" and your screen reader" if features.ASSISTANT_THROUGH_READER
+               else "")
+            + " need no download.")
         self.assistant_check.SetToolTip(assistant_about)
         assistant.Add(self._about_box(page, assistant_about,
                                       "About the Voice Assistant")[0], 0,
@@ -536,7 +548,8 @@ class SettingsDialog(ThemedDialog):
 
         assistant_voice_label = wx.StaticText(page, label="Claude's v&oice:")
         assistant.Add(assistant_voice_label, 0, wx.LEFT | wx.RIGHT | wx.TOP, 8)
-        self._assistant_voices = _voices(self._windows_voices)
+        self._assistant_voices = _voices(self._windows_voices,
+                                         features.ASSISTANT_THROUGH_READER)
         values = [value for value, _label in self._assistant_voices]
         current = self.assistant_voice or kokoro.setting_for(
             kokoro.DEFAULT_VOICE)
@@ -551,8 +564,11 @@ class SettingsDialog(ThemedDialog):
         self.assistant_voice_choice.SetSelection(values.index(current))
         self.assistant_voice_choice.SetToolTip(
             "Natural voices are downloaded the first time, about "
-            f"{kokoro.DOWNLOAD_MB} megabytes. {SYSTEM_VOICES} are already "
-            f"on this {COMPUTER}.")
+            f"{kokoro.DOWNLOAD_MB} megabytes, and need a fast {COMPUTER} to "
+            f"keep up. {SYSTEM_VOICES} are already on this {COMPUTER}"
+            + (f", and your screen reader, {ASSISTANT_READERS}, speaks "
+               "Claude's answers itself, the lightest of all."
+               if features.ASSISTANT_THROUGH_READER else "."))
         assistant.Add(self.assistant_voice_choice, 0, wx.ALL, 8)
 
         rate_label = wx.StaticText(page, label="Claude's speaking s&peed:")
@@ -580,6 +596,17 @@ class SettingsDialog(ThemedDialog):
             "example after a download failed.")
         assistant.Add(self.download_button, 0, wx.ALL, 8)
         self.download_button.Bind(wx.EVT_BUTTON, self._on_download)
+        # Always enabled, as Download is, and for the same reason.
+        self.remove_button = wx.Button(
+            page, label="&Remove natural voice files")
+        self.remove_button.SetToolTip(
+            f"Frees about {kokoro.DOWNLOAD_MB} megabytes once Claude speaks "
+            f"in a {SYSTEM_VOICE}"
+            + (" or through your screen reader."
+               if features.ASSISTANT_THROUGH_READER else ".")
+            + " Choosing a natural voice again downloads them again.")
+        assistant.Add(self.remove_button, 0, wx.ALL, 8)
+        self.remove_button.Bind(wx.EVT_BUTTON, self._on_remove)
         # Built on the first press, and again when the voice or speed changes.
         self._sample_speaker = None
         self._sample_choice = None
@@ -664,6 +691,7 @@ class SettingsDialog(ThemedDialog):
         self.assistant_check.Bind(wx.EVT_CHECKBOX, sync)
         self.voice_key_choice.Bind(wx.EVT_CHOICE, sync)
         self.lock_key_choice.Bind(wx.EVT_CHOICE, sync)
+        self.assistant_voice_choice.Bind(wx.EVT_CHOICE, sync)
         self.sample_button.Bind(wx.EVT_BUTTON, self._on_play_sample)
         self.Bind(wx.EVT_BUTTON, self._on_save, id=wx.ID_OK)
         self.Bind(wx.EVT_WINDOW_DESTROY, self._on_destroy)
@@ -920,6 +948,9 @@ class SettingsDialog(ThemedDialog):
         for control in (self.assistant_voice_choice, self.assistant_rate_spin,
                         self.sample_button, self.fresh_after_choice):
             control.Enable(self.assistant_check.GetValue())
+        # A screen reader speaks at the rate the user has set in it.
+        if self._chosen_voice() == kokoro.SCREEN_READER:
+            self.assistant_rate_spin.Disable()
         combination = listening and (
             voice_keys.KINDS[self.voice_key_choice.GetSelection()]
             == voice_keys.COMBINATION)
@@ -939,9 +970,12 @@ class SettingsDialog(ThemedDialog):
         if self._on_preview_thinking and 0 <= idx < len(self._thinking_keys):
             self._on_preview_thinking(self._thinking_keys[idx])
 
-    def _on_play_sample(self, _event):
-        voice = self._assistant_voices[
+    def _chosen_voice(self):
+        return self._assistant_voices[
             self.assistant_voice_choice.GetSelection()][0]
+
+    def _on_play_sample(self, _event):
+        voice = self._chosen_voice()
         rate = self.assistant_rate_spin.GetValue()
         if kokoro.voice_from_setting(voice) and not kokoro.is_downloaded():
             wx.MessageBox(
@@ -965,8 +999,7 @@ class SettingsDialog(ThemedDialog):
         are what the user is looking at."""
         from ui import voice_setup
 
-        voice = self._assistant_voices[
-            self.assistant_voice_choice.GetSelection()][0]
+        voice = self._chosen_voice()
         natural = kokoro.voice_from_setting(voice) is not None
         model = _VOICE_MODELS[self.voice_model_choice.GetSelection()]
         if voice_setup.run(self, natural, model,
@@ -975,6 +1008,40 @@ class SettingsDialog(ThemedDialog):
             wx.MessageBox(f"Everything voice needs is already on this {COMPUTER}.",
                           "Voice files", wx.OK | wx.ICON_INFORMATION, self)
         self.download_button.SetFocus()
+
+    def _on_remove(self, _event):
+        title = "Remove natural voice files"
+        if not kokoro.has_files():
+            wx.MessageBox(f"Claude's natural voice is not on this {COMPUTER}.",
+                          title, wx.OK | wx.ICON_INFORMATION, self)
+        elif kokoro.voice_from_setting(self._chosen_voice()) is not None:
+            wx.MessageBox(
+                "Claude's voice is a natural voice, which needs these files. "
+                f"Choose a {SYSTEM_VOICE} first"
+                + (" or your screen reader"
+                   if features.ASSISTANT_THROUGH_READER else "")
+                + ", then remove them.",
+                title, wx.OK | wx.ICON_INFORMATION, self)
+        elif wx.MessageBox(
+                f"Remove Claude's natural voice from this {COMPUTER}, about "
+                f"{kokoro.DOWNLOAD_MB} megabytes? Choosing a natural voice "
+                "later downloads it again.",
+                title, wx.YES_NO | wx.ICON_QUESTION, self) == wx.YES:
+            self._close_sample()
+            try:
+                kokoro.remove()
+            except OSError as exc:
+                log(f"settings: natural voice not removed: {exc!r}")
+                wx.MessageBox(
+                    "Some of the files are in use by the Voice Assistant, "
+                    "which still has the natural voice loaded. Press OK to "
+                    "save the voice you have chosen, then open App settings "
+                    "and remove them again.",
+                    title, wx.OK | wx.ICON_INFORMATION, self)
+            else:
+                wx.MessageBox("Claude's natural voice is removed.", title,
+                              wx.OK | wx.ICON_INFORMATION, self)
+        self.remove_button.SetFocus()
 
     def _close_sample(self):
         if self._sample_speaker is not None:
@@ -1064,8 +1131,7 @@ class SettingsDialog(ThemedDialog):
         self.assistant_on = self.assistant_check.GetValue()
         self.voice_input = self.voice_input_check.GetValue()
         self.voice_model = _VOICE_MODELS[self.voice_model_choice.GetSelection()]
-        self.assistant_voice = self._assistant_voices[
-            self.assistant_voice_choice.GetSelection()][0]
+        self.assistant_voice = self._chosen_voice()
         self.assistant_rate = self.assistant_rate_spin.GetValue()
         self.assistant_fresh_after = settings.ASSISTANT_FRESH_AFTER.choices[
             self.fresh_after_choice.GetSelection()]
@@ -1112,12 +1178,17 @@ def _fresh_after_label(minutes):
     return count_of(minutes // 60, "hour")
 
 
-def _voices(windows_voices):
+def _voices(windows_voices, through_reader=False):
     """(setting, label) for every voice Claude can speak in: the natural
     voices first, then the system's default and every installed system
-    voice."""
+    voice, then the user's screen reader where it can take the answers."""
     natural = [(kokoro.setting_for(voice), f"{label}, natural voice")
                for voice, label in kokoro.VOICES]
     windows = [(kokoro.WINDOWS_DEFAULT, f"{OS_NAME} default voice")]
     windows += [(name, name) for name in windows_voices]
-    return natural + windows
+    # "Your", not "Screen": S already starts Sarah, Sky and Santa, so first
+    # letter navigation lands here only with a letter of its own.
+    reader = ([(kokoro.SCREEN_READER,
+                f"Your screen reader, {ASSISTANT_READERS}")]
+              if through_reader else [])
+    return natural + windows + reader

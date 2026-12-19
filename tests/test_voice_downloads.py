@@ -74,6 +74,34 @@ def test_a_cancelled_download_leaves_nothing_half_written(voice_files):
     assert os.listdir(voice_files.folder) == []
 
 
+def test_removing_the_voice_deletes_its_files_and_partial_ones(voice_files):
+    kokoro.download()
+    (voice_files.folder / "a.onnx.123.part").write_bytes(b"z")
+    (voice_files.folder / "unrelated.txt").write_bytes(b"kept")
+    assert kokoro.has_files()
+    kokoro.remove()
+    assert not kokoro.has_files()
+    assert kokoro.bytes_to_download() == sum(map(len,
+                                                 voice_files.blobs.values()))
+    assert (voice_files.folder / "unrelated.txt").exists()
+
+
+def test_a_file_that_will_not_go_is_reported_after_the_rest_have_gone(
+        voice_files, monkeypatch):
+    kokoro.download()
+    real_remove = kokoro.os.remove
+
+    def remove(path):
+        if path.endswith("b.bin"):
+            raise PermissionError("in use")
+        real_remove(path)
+
+    monkeypatch.setattr(kokoro.os, "remove", remove)
+    with pytest.raises(OSError):
+        kokoro.remove()
+    assert not (voice_files.folder / "a.onnx").exists()
+
+
 def test_a_corrupt_file_is_never_kept(voice_files, monkeypatch):
     name = next(iter(kokoro.FILES))
     monkeypatch.setitem(kokoro.FILES, name, ("0" * 64, kokoro.FILES[name][1]))
@@ -154,16 +182,16 @@ def test_a_voice_downloaded_by_app_settings_is_used_without_a_restart(
     monkeypatch.setattr(kokoro, "KokoroChannel", _Natural)
     monkeypatch.setattr(kokoro, "is_downloaded", lambda: on_disk["yes"])
 
-    def download():
-        raise OSError("no network")
+    def download(**_kwargs):
+        pytest.fail("the speaker downloaded the natural voice itself")
 
     monkeypatch.setattr(kokoro, "download", download)
     speaker = speaker_module.Speaker(None)
     try:
-        assert settle(lambda: any("could not be downloaded" in line
+        speaker.say("First.")
+        assert settle(lambda: any("Download missing voice files" in line
                                   for line in windows.spoken))
-        assert any("Download missing voice files" in line
-                   for line in windows.spoken)
+        assert any("not on this" in line for line in windows.spoken)
         on_disk["yes"] = True
         speaker.say("Hello.")
         assert settle(lambda: speaker._natural.spoken == ["Hello."])
@@ -199,19 +227,32 @@ def set_up_voice(monkeypatch):
     from voice import keys
 
     opened = []
+    asked = []
+    answer = {"voice": kokoro.setting_for(kokoro.DEFAULT_VOICE)}
 
     def run(_parent, natural, _model, ready):
         opened.append((natural, ready))
         return feature_switches.voice_setup.READY
 
+    def ask_voice(_parent):
+        asked.append(True)
+        return answer["voice"]
+
     monkeypatch.setattr(feature_switches.voice_setup, "run", run)
+    monkeypatch.setattr(feature_switches, "ask_voice", ask_voice)
+
+    def full(assistant, voice_input, first_run=False, voice=None):
+        return feature_switches.set_up_voice(
+            None, assistant, voice_input, voice, "base.en", keys.DEFAULT,
+            first_run)
 
     def call(assistant, voice_input, first_run=False):
-        return feature_switches.set_up_voice(
-            None, assistant, voice_input, None, "base.en", keys.DEFAULT,
-            first_run).told
+        return full(assistant, voice_input, first_run).told
 
+    call.full = full
     call.opened = opened
+    call.asked = asked
+    call.answer = answer
     return call
 
 
@@ -241,6 +282,79 @@ def test_switching_the_assistant_on_fetches_its_voice_too(saved_settings,
     [(natural, ready)] = set_up_voice.opened
     assert natural is True
     assert "Voice Assistant starts when you press Continue" in ready
+
+
+def test_a_windows_voice_chosen_as_the_assistant_starts_downloads_no_voice(
+        saved_settings, set_up_voice):
+    set_up_voice.answer["voice"] = kokoro.WINDOWS_DEFAULT
+    result = set_up_voice.full(True, False)
+    assert set_up_voice.asked == [True]
+    [(natural, _ready)] = set_up_voice.opened
+    assert natural is False
+    assert result.voice == kokoro.WINDOWS_DEFAULT
+    assert not result.cancelled
+
+
+def test_cancelling_the_voice_question_leaves_the_assistant_off(
+        saved_settings, set_up_voice):
+    set_up_voice.answer["voice"] = None
+    result = set_up_voice.full(True, False)
+    assert result.cancelled
+    assert result.voice is None
+    assert set_up_voice.opened == []
+
+
+def test_cancelling_the_voice_question_still_sets_up_voice_input(
+        saved_settings, set_up_voice):
+    set_up_voice.answer["voice"] = None
+    result = set_up_voice.full(True, True, first_run=True)
+    assert result.cancelled
+    [(natural, ready)] = set_up_voice.opened
+    assert natural is False
+    assert "Voice Assistant" not in ready
+
+
+def test_a_voice_already_chosen_is_not_asked_again(saved_settings,
+                                                   set_up_voice):
+    result = set_up_voice.full(True, False, voice=kokoro.SCREEN_READER)
+    assert set_up_voice.asked == []
+    [(natural, _ready)] = set_up_voice.opened
+    assert natural is False
+    assert result.voice is None
+
+
+def test_apply_saves_the_chosen_voice_and_keeps_a_cancelled_assistant_off(
+        saved_settings, monkeypatch):
+    from ui import feature_switches
+
+    monkeypatch.setattr(feature_switches.voice_setup, "run",
+                        lambda *_a: feature_switches.voice_setup.NOT_NEEDED)
+    monkeypatch.setattr(feature_switches, "bring_into_line",
+                        lambda *_a, **_k: None)
+    monkeypatch.setattr(feature_switches, "ask_voice", lambda _p: None)
+    feature_switches.apply(None, False, True, voice_input=False)
+    assert not settings.ASSISTANT.get(settings.read_all())
+    monkeypatch.setattr(feature_switches, "ask_voice",
+                        lambda _p: kokoro.SCREEN_READER)
+    feature_switches.apply(None, False, True, voice_input=False)
+    saved = settings.read_all()
+    assert settings.ASSISTANT.get(saved)
+    assert settings.ASSISTANT_VOICE.get(saved) == kokoro.SCREEN_READER
+
+
+def test_the_voice_question_offers_the_screen_reader_only_where_it_can_speak(
+        monkeypatch):
+    from ui import feature_switches
+
+    monkeypatch.setattr(feature_switches.features,
+                        "ASSISTANT_THROUGH_READER", True)
+    values = [value for value, _l in feature_switches.voice_choices()]
+    assert values[-1] == kokoro.SCREEN_READER
+    assert kokoro.WINDOWS_DEFAULT in values
+    monkeypatch.setattr(feature_switches.features,
+                        "ASSISTANT_THROUGH_READER", False)
+    values = [value for value, _l in feature_switches.voice_choices()]
+    assert kokoro.SCREEN_READER not in values
 
 
 def test_nothing_missing_opens_no_window(monkeypatch):
@@ -382,3 +496,29 @@ def test_the_background_waits_for_claude_code_and_onboarding(
                         lambda: started.append(True))
     sign_in.start_background()
     assert started == ([True] if starts else [])
+
+
+@pytest.mark.parametrize("assistant_on, voice, on_disk, outcome, offered", [
+    (True, kokoro.setting_for("af_heart"), False, "not needed", True),
+    # The switch-on window has already fetched it, or tried to.
+    (True, kokoro.setting_for("af_heart"), False, "ready", False),
+    (True, kokoro.setting_for("af_heart"), True, "not needed", False),
+    (True, kokoro.SCREEN_READER, False, "not needed", False),
+    (False, kokoro.setting_for("af_heart"), False, "not needed", False),
+])
+def test_saving_a_natural_voice_not_on_disk_offers_its_download(
+        monkeypatch, assistant_on, voice, on_disk, outcome, offered):
+    from ui import feature_switches
+
+    asked, ran = [], []
+    monkeypatch.setattr(kokoro, "is_downloaded", lambda: on_disk)
+    monkeypatch.setattr(feature_switches.wx, "MessageBox",
+                        lambda *_a, **_k: asked.append(1) or
+                        feature_switches.wx.YES)
+    monkeypatch.setattr(feature_switches.voice_setup, "run",
+                        lambda *a: ran.append(a[1]))
+    setup = feature_switches.VoiceSetup(outcome, False)
+    assert feature_switches.offer_natural_voice(
+        None, assistant_on, voice, "base.en", setup) is offered
+    assert bool(asked) is offered
+    assert ran == ([True] if offered else [])

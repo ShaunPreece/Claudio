@@ -3,12 +3,18 @@ silenced at once when the user starts talking, and held while the microphone
 is open. Anything said over the user is recorded with them: the recogniser
 hears it as part of their words.
 
-A natural voice (`voice.kokoro`) by default, or a system voice if one is
-chosen. The system voice is also the fallback: it speaks while the natural
-voice is still downloading, and for good if that voice cannot load. Either
-way the assistant sounds different from the screen reader reading the app in
-front. The transcript's own speech is no use here: a window raises it only
-while it is active, and the assistant's window is hidden.
+A natural voice (`voice.kokoro`) by default, a system voice if one is
+chosen, or the user's own screen reader (`kokoro.SCREEN_READER`), the
+lightest: nothing to download or load. The system voice is also the
+fallback: it speaks while the natural voice is not on disk, for good if that
+voice cannot load, and whenever no screen reader can take a line. The
+transcript's own speech is no use here: a window raises it only while it is
+active, and the assistant's window is hidden.
+
+THE SPEAKER NEVER DOWNLOADS. The natural voice is fetched in a window
+(`ui.voice_setup`), which can be cancelled and reports a failure where it can
+be read again. A speaker that fetched it too turned a Cancel into a 350
+megabyte download at the next sign-in, spoken over the screen reader.
 
 WITHOUT THE ASSISTANT THERE IS STILL A SPEAKER, system voice only. Voice
 input still has to say when a download is starting or when the microphone
@@ -26,25 +32,44 @@ import time
 import traceback
 
 from applog import log
-from system_names import SYSTEM_VOICE
+from system_names import ASSISTANT_READERS, COMPUTER, SYSTEM_VOICE
 
 from . import channels, kokoro
+from .screen_reader import ReaderChannel
 from .sentences import split
+
+
+_NOT_DOWNLOADED = (
+    f"Claude's natural voice is not on this {COMPUTER}, so the {{voice}} is "
+    "used. To download it, open App settings, and on the Voice Assistant "
+    "tab, choose Download missing voice files. Or choose another voice "
+    "there.")
+_NO_READER = (
+    "No screen reader that Claudio can speak through is running, so Claude "
+    "answers in the {voice}. "
+    f"{ASSISTANT_READERS} can take Claude's answers.")
 
 
 class Speaker:
     def __init__(self, voice=None, rate=None, allow_natural=True,
                  before_speaking=None):
         """`voice`: the assistant's voice setting, see
-        `kokoro.voice_from_setting`. `allow_natural`: False keeps to the
-        system voice and downloads nothing. `before_speaking()`: called on
+        `kokoro.voice_from_setting`, or `kokoro.SCREEN_READER`.
+        `allow_natural`: False keeps to the system voice.
+        `before_speaking()`: called on
         the speaker's thread as it starts talking after a silence, not before
         every sentence: under Narrator, silencing the screen reader is a Ctrl
-        keystroke into the app in front."""
-        self._before_speaking = before_speaking
+        keystroke into the app in front. Never called when speaking through
+        the screen reader, whose own interrupt does that instead."""
+        self._through_reader = voice == kokoro.SCREEN_READER
+        self._before_speaking = (None if self._through_reader
+                                 else before_speaking)
+        # The same silence, kept to stop a reader that has queued what it
+        # was handed (`ReaderChannel`).
+        self._stop_reader = before_speaking if self._through_reader else None
         natural = kokoro.voice_from_setting(voice)
-        self._system_voice = (None if natural or voice == kokoro.WINDOWS_DEFAULT
-                               else voice)
+        self._system_voice = (None if natural or voice in (
+            kokoro.WINDOWS_DEFAULT, kokoro.SCREEN_READER) else voice)
         self._rate = rate
         # Built at once, used only once its files are on disk.
         self._natural = (kokoro.KokoroChannel(natural, rate or 0)
@@ -52,6 +77,7 @@ class Speaker:
         self._natural_ready = False
         # On disk but would not load: never tried again by this speaker.
         self._natural_failed = False
+        self._notice = None
         self._queue = queue.Queue()
         # Bumped by silence(). A sentence carries the generation it was queued
         # in, so everything queued before a silence is dropped unspoken, and
@@ -64,16 +90,14 @@ class Speaker:
         self._channel = None
         self._thread = threading.Thread(target=self._run, name="voice-speaker",
                                         daemon=True)
-        self._thread.start()
         if self._natural is not None:
-            # Decided here when the files are already on disk: on the fetch
-            # thread, a sentence said at once could beat it and be spoken in
-            # the system voice.
-            if kokoro.is_downloaded():
-                self._natural_ready = True
-            else:
-                threading.Thread(target=self._fetch_natural,
-                                 name="voice-kokoro-fetch", daemon=True).start()
+            # Decided before the thread starts, so the first sentence knows.
+            self._natural_ready = kokoro.is_downloaded()
+            # Said once, ahead of the first thing this speaker is asked to
+            # say: queued now, it would be spoken at sign-in, unasked.
+            if not self._natural_ready:
+                self._notice = _NOT_DOWNLOADED.format(voice=SYSTEM_VOICE)
+        self._thread.start()
 
     def say(self, text, volume=1.0):
         """Queue `text` a sentence at a time. The natural voice makes a whole
@@ -83,6 +107,8 @@ class Speaker:
         a share of the normal level, honoured by the natural voice and the
         Mac's system voice; Windows' voice speaks at its own."""
         generation = self._generation
+        if self._notice and text:
+            text, self._notice = f"{self._notice} {text}", None
         for sentence in split(text or ""):
             self._queue.put((generation, (sentence, volume)))
 
@@ -98,9 +124,9 @@ class Speaker:
         if not reached.wait(timeout):
             return False
         # The natural voice's last sentence is still playing when the queue
-        # moves on: `KokoroChannel.speak` returns once it is queued.
-        while (self._natural is not None and self._natural.playing
-               and generation == self._generation
+        # moves on: `KokoroChannel.speak` returns once it is queued, and so
+        # does a screen reader's that cannot say when it has finished.
+        while (self._still_heard() and generation == self._generation
                and time.monotonic() < deadline):
             time.sleep(0.05)
         return (generation == self._generation
@@ -112,7 +138,13 @@ class Speaker:
         returns from a sentence once it is queued for playing, so its player
         is asked too, or the last sentence counts as silence while heard."""
         return (self._talking or not self._queue.empty()
-                or (self._natural is not None and self._natural.playing))
+                or self._still_heard())
+
+    def _still_heard(self):
+        """A sentence `speak` has returned from is still being heard: queued
+        in the natural voice's player, or in a screen reader."""
+        return ((self._natural is not None and self._natural.playing)
+                or bool(getattr(self._channel, "playing", False)))
 
     def prepare(self):
         """The user has started talking: load the natural voice while they do,
@@ -150,22 +182,7 @@ class Speaker:
         self._queue.put(None)
         self._open.set()
 
-    def _fetch_natural(self):
-        self.say("Downloading Claude's natural voice. This happens once. "
-                 f"Until it is ready, Claude speaks in the {SYSTEM_VOICE}.")
-        try:
-            kokoro.download()
-        except OSError as exc:
-            log(f"Kokoro download failed: {exc!r}", name="voice")
-            self.say("Claude's natural voice could not be downloaded, so "
-                     f"the {SYSTEM_VOICE} is used. To try again, open App "
-                     "settings, and under Voice, choose Download missing "
-                     "voice files.")
-            return
-        log("Kokoro downloaded", name="voice")
-        self._natural_ready = True
-
-    def _speak(self, generation, item):
+    def _speak(self, generation, item, interrupt=False):
         text, volume = item
         poll = lambda: generation != self._generation  # noqa: E731
         if (not self._natural_ready and not self._natural_failed
@@ -184,9 +201,18 @@ class Speaker:
         if self._channel is None:
             return
         if volume != 1.0 and self._channel.takes_volume:
-            self._channel.speak(text, poll=poll, volume=volume)
+            spoken = self._channel.speak(text, poll=poll, volume=volume)
+        elif interrupt:
+            spoken = self._channel.speak(text, interrupt=True, poll=poll)
         else:
-            self._channel.speak(text, poll=poll)
+            spoken = self._channel.speak(text, poll=poll)
+        if (self._through_reader and spoken is False
+                and generation == self._generation):
+            # Cut off by the user, not by `silence`: the reader's own
+            # Control stops the whole answer, as it stops any speech.
+            log("the screen reader cut a line off: the rest of the answer "
+                "is dropped", name="voice")
+            self._generation += 1
 
     def _run(self):
         with channels.speech_thread():
@@ -195,6 +221,10 @@ class Speaker:
     def _serve(self):
         try:
             self._channel = channels.system_voice(self._system_voice, self._rate)
+            if self._through_reader:
+                self._channel = ReaderChannel(
+                    self._channel, _NO_READER.format(voice=SYSTEM_VOICE),
+                    self._stop_reader)
             if self._channel is None:
                 # The natural voice may still speak, once it is downloaded.
                 log("no system voice available for the assistant",
@@ -220,8 +250,11 @@ class Speaker:
                     if generation == self._generation:
                         if not run_on and self._before_speaking is not None:
                             self._before_speaking()
+                        # Through the screen reader, the first sentence after
+                        # a pause cuts off whatever the reader was reading.
+                        self._speak(generation, text, interrupt=(
+                            self._through_reader and not run_on))
                         run_on = True
-                        self._speak(generation, text)
                     else:
                         run_on = False
                 except Exception:

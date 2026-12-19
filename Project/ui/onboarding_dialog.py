@@ -25,6 +25,7 @@ import os
 
 import wx
 
+import background
 import folder_links
 from system_names import COMPUTER, HOME_FOLDER, SIGN_IN
 from ui.dark_mode import ThemedDialog
@@ -209,9 +210,10 @@ class OptionalFeaturesDialog(ThemedDialog):
                            "is Claude, answering out loud, and you can ask "
                            "it to do things as well as answer questions, "
                            "such as look something up or work on a file. "
-                           f"Starts when you {SIGN_IN}. Downloads a "
-                           "voice and speech recognition the first time, "
-                           f"about {assistant_mb} megabytes.")
+                           f"Starts when you {SIGN_IN}. Downloads speech "
+                           "recognition the first time, about "
+                           f"{assistant_mb} megabytes. "
+                           f"{background.voice_choice_words()}")
         self.voice_input_check = self._feature(panel, outer,
                                                input_label,
                                                input_about,

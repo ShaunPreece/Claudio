@@ -15,6 +15,7 @@ queued behind the line would arrive too late.
 
 import queue
 import threading
+import time
 import traceback
 
 from applog import log
@@ -159,6 +160,110 @@ class ScreenReader:
                 # A ctypes call into the controller client raises OSError
                 # when the client itself faults.
                 log("screen reader: " + traceback.format_exc(), name="voice")
+
+
+class ReaderChannel:
+    """The assistant's voice as the user's own screen reader: a channel for
+    `voice.speaker`, used on the speaker's thread, so JAWS's connection is
+    made there.
+
+    The reader is found again for each sentence, since one can be started
+    or quit while the assistant runs. With none to take the line (Narrator,
+    which has no API, or no reader at all) the sentence goes to `fallback`,
+    the system voice, the first of them after `notice`, which says why.
+
+    A READER THAT CANNOT SAY WHEN IT HAS FINISHED (JAWS, or NVDA older than
+    2024.1) IS HANDED EACH SENTENCE AT ONCE, to queue behind the last. Waiting
+    out `reading_time` per sentence instead left a gap after each one as long
+    as the estimate's error, which at a screen reader user's usual rate is
+    most of it, and Control then stopped only the sentence it fell in. Queued
+    in the reader, Control clears the whole answer, as it would any speech.
+    `playing` still follows the estimate, summed over the queue, so
+    `say_and_wait` and the microphone wait for the speech, not the queue.
+
+    A reader that does say (NVDA 2024.1 or newer) is given one sentence at a
+    time, each line returning when it is over, and `speak` answers False for
+    a line cut off: the speaker then drops the rest of the answer, so
+    Control there stops the whole answer too.
+
+    Silencing such a reader from another thread needs `stop_reader`, a
+    silence that is safe from any thread (`ScreenReader.silence`): JAWS's
+    connection belongs to the thread that made it."""
+
+    name = "screen reader"
+    blocks_until_spoken = True
+    # NVDA's blocking line polls nothing, so `silence` is sent from another
+    # thread, which its controller client allows (`channels.SILENCED_ALONE`).
+    stops_by_poll = False
+    takes_volume = False
+
+    def __init__(self, fallback=None, notice=None, stop_reader=None):
+        self._fallback = fallback
+        self._notice = notice
+        self._fell_back = False
+        self._stop_reader = stop_reader
+        self._current = None
+        # When a queue handed to a reader that cannot say when it has
+        # finished is estimated to end, by the monotonic clock.
+        self._until = 0.0
+
+    @property
+    def playing(self):
+        return time.monotonic() < self._until
+
+    def available(self):
+        return _reader() is not None or (
+            self._fallback is not None and self._fallback.available())
+
+    def speak(self, text, interrupt=False, poll=None):
+        reader = _reader()
+        if reader is None:
+            return self._speak_fallback(text, interrupt, poll)
+        if interrupt and self.playing:
+            # Still reading the last answer's queue: the interrupt is for
+            # what the reader was reading for the user, never for Claude's
+            # own sentence before. The speaker takes an empty queue for a
+            # pause, and a reply streamed a few words at a time empties it
+            # between sentences, so without this each new sentence cut the
+            # one being read.
+            interrupt = False
+        self._current = reader
+        try:
+            spoken = reader.speak(text, interrupt=interrupt)
+        finally:
+            self._current = None
+        if not reader.blocks_until_spoken:
+            self._until = (max(self._until, time.monotonic())
+                           + reading_time(text))
+            return True
+        # NVDA answers its blocking line with an error when it was cut off,
+        # by the user's Control or by `silence`: the speaker tells the two
+        # apart.
+        return bool(spoken)
+
+    def silence(self):
+        reader = self._current
+        if reader is not None and reader.blocks_until_spoken:
+            reader.silence()
+        if self.playing:
+            self._until = 0.0
+            if self._stop_reader is not None:
+                self._stop_reader()
+
+    def close(self):
+        if self._fallback is not None:
+            self._fallback.close()
+
+    def _speak_fallback(self, text, interrupt, poll):
+        if self._fallback is None:
+            return False
+        if not self._fell_back:
+            self._fell_back = True
+            if self._notice and not self._fallback.speak(
+                    self._notice, interrupt=interrupt, poll=poll):
+                return False
+            interrupt = False
+        return self._fallback.speak(text, interrupt=interrupt, poll=poll)
 
 
 def _silence(excluding):

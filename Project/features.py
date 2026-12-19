@@ -25,3 +25,9 @@ ABOUT_BOXES = sys.platform == "win32"
 # (`ui.window_cycle`). macOS's own shortcut for it finds one window per
 # Claudio process; Windows lists every Claudio window in Alt+Tab.
 WINDOW_CYCLING = sys.platform == "darwin"
+
+# The Voice Assistant answering through the user's screen reader
+# (`voice.screen_reader.ReaderChannel`). NVDA and JAWS take a line from a
+# process that is not in front; VoiceOver does not (`channels.READER_TAKES_LINES`),
+# and the assistant is never in front.
+ASSISTANT_THROUGH_READER = sys.platform == "win32"
