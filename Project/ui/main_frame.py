@@ -2904,9 +2904,10 @@ class MainFrame(wx.Frame):
             or voice_keys.saved(voice_keys.LOCK, saved) != dlg.lock_key)
         voice |= voice_keys.as_settings(dlg.voice_key)
         voice |= voice_keys.as_settings(dlg.lock_key, voice_keys.LOCK)
-        told = feature_switches.set_up_voice(
+        setup = feature_switches.set_up_voice(
             self, dlg.assistant_on, dlg.voice_input, dlg.assistant_voice,
-            dlg.voice_model, dlg.voice_key).told
+            dlg.voice_model, dlg.voice_key)
+        told = setup.told
         switches = feature_switches.change(dlg.launcher_on, dlg.assistant_on,
                                            dlg.voice_input, told)
         settings.save({
@@ -2955,6 +2956,11 @@ class MainFrame(wx.Frame):
                                              self._background_report)
         elif voice_changed and (dlg.assistant_on or dlg.voice_input):
             background_switches.reload_running()
+        # Last, once everything is saved: a running speaker takes up the
+        # natural voice the moment its files are on disk.
+        feature_switches.offer_natural_voice(
+            self, dlg.assistant_on, dlg.assistant_voice, dlg.voice_model,
+            setup)
 
     def _on_voice_assistant(self, _event=None):
         on = settings.ASSISTANT.get()

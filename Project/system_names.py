@@ -34,6 +34,10 @@ SHORTCUT_KEY = "Command" if _MAC else "Control"
 # The screen readers a sentence names, the system's own first.
 SCREEN_READERS = ("VoiceOver and other screen readers" if _MAC
                   else "NVDA, JAWS, Narrator and other screen readers")
+# The screen readers the Voice Assistant can answer through
+# (`features.ASSISTANT_THROUGH_READER`). None on a Mac, where the choice is
+# never offered.
+ASSISTANT_READERS = "" if _MAC else "NVDA or JAWS"
 # The menu item that closes the app. wx moves ID_EXIT to the application
 # menu on a Mac, where it is Quit.
 EXIT_ITEM = "&Quit\tCtrl+Q" if _MAC else "E&xit\tAlt+F4"

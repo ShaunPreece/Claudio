@@ -13,9 +13,12 @@ from typing import NamedTuple
 import wx
 
 import background
+import features
 import remote_names
 import settings
+from system_names import ASSISTANT_READERS, COMPUTER, OS_NAME, SYSTEM_VOICE
 from ui import voice_setup
+from ui.choice_dialog import choose
 from voice import keys as voice_keys
 from voice import kokoro
 
@@ -30,9 +33,14 @@ class SwitchChange(NamedTuple):
 
 class VoiceSetup(NamedTuple):
     """`outcome` is `voice_setup`'s (NOT_NEEDED when no window opened).
-    `told`: the download window has said how to use the assistant."""
+    `told`: the download window has said how to use the assistant.
+    `voice`: the assistant's voice the user has just chosen, to be saved, or
+    None. `cancelled`: they cancelled that choice, so the assistant stays
+    off."""
     outcome: str
     told: bool
+    voice: str | None = None
+    cancelled: bool = False
 
 
 def apply(parent, launcher_on, assistant_on, voice_input=None,
@@ -52,6 +60,11 @@ def apply(parent, launcher_on, assistant_on, voice_input=None,
                          settings.ASSISTANT_VOICE.get(saved),
                          settings.VOICE_MODEL.get(saved),
                          voice_keys.saved(all_saved=saved), first_run)
+    if voice.cancelled:
+        assistant_on = False
+    if voice.voice is not None:
+        # Before the switch, which starts the background that reads it.
+        settings.save({settings.ASSISTANT_VOICE: voice.voice})
     switches = change(launcher_on, assistant_on, voice_input, voice.told)
     if switches is not None:
         settings.save(switches.changes)
@@ -75,7 +88,10 @@ def set_up_voice(parent, assistant_on, voice_input, voice, model, key,
     window of its own. Only a switch being turned on asks, or every voice
     feature left on at `first_run`, so saving settings with a file still
     missing does not open the window each time. `voice`, `model` and `key`
-    are the ones about to be saved."""
+    are the ones about to be saved. A `voice` of None, never chosen, is
+    asked for first when the assistant is being switched on: the natural
+    default would otherwise download 350 megabytes on a machine that may be
+    too slow to speak in it."""
     saved = settings.read_all()
     new_assistant = assistant_on and (
         first_run or not settings.ASSISTANT.get(saved))
@@ -83,6 +99,17 @@ def set_up_voice(parent, assistant_on, voice_input, voice, model, key,
         first_run or not settings.VOICE_INPUT.get(saved))
     if not (new_assistant or new_input):
         return VoiceSetup(voice_setup.NOT_NEEDED, False)
+    chosen = None
+    cancelled = False
+    if new_assistant and voice is None:
+        chosen = ask_voice(parent)
+        if chosen is None:
+            cancelled = True
+            new_assistant = False
+            if not new_input:
+                return VoiceSetup(voice_setup.NOT_NEEDED, False,
+                                  cancelled=True)
+        voice = chosen
     lines = ["Downloaded."]
     if voice_input:
         lines.append(f"With a Claudio window in front, {key.press()} and "
@@ -98,7 +125,62 @@ def set_up_voice(parent, assistant_on, voice_input, voice, model, key,
                and kokoro.voice_from_setting(voice) is not None)
     outcome = voice_setup.run(parent, natural, model, " ".join(lines))
     return VoiceSetup(outcome,
-                      new_assistant and outcome == voice_setup.READY)
+                      new_assistant and outcome == voice_setup.READY,
+                      chosen, cancelled)
+
+
+def offer_natural_voice(parent, assistant_on, voice, model, setup):
+    """After saving App settings: the assistant was already on, and the voice
+    saved is a natural one that is not on disk, so until it is the
+    assistant answers in the system voice. Offer the download rather than
+    leave that to be found out at the next answer. `setup` is
+    `set_up_voice`'s answer for the same save, whose window has already
+    fetched it when the assistant was only now switched on. Returns
+    whether the download window ran."""
+    if (not assistant_on or setup.outcome != voice_setup.NOT_NEEDED
+            or kokoro.voice_from_setting(voice) is None
+            or kokoro.is_downloaded()):
+        return False
+    if wx.MessageBox(
+            f"Claude's natural voice is not on this {COMPUTER} yet, so the "
+            f"{SYSTEM_VOICE} answers instead. Download it now, about "
+            f"{kokoro.DOWNLOAD_MB} megabytes?",
+            "Claude's natural voice", wx.YES_NO | wx.ICON_QUESTION,
+            parent) != wx.YES:
+        return False
+    voice_setup.run(parent, True, model,
+                    "Downloaded. Claude answers in its natural voice from "
+                    "the next sentence.")
+    return True
+
+
+def voice_choices():
+    """(setting, label) for the question `ask_voice` puts, lightest last."""
+    natural = kokoro.setting_for(kokoro.DEFAULT_VOICE)
+    download = ("" if kokoro.is_downloaded()
+                else f" A {kokoro.DOWNLOAD_MB} megabyte download.")
+    choices = [
+        (natural, "Natural voice: sounds the most like a person, and needs "
+                  f"a fast {COMPUTER} to keep up.{download}"),
+        (kokoro.WINDOWS_DEFAULT,
+         f"{OS_NAME} voice: quick on any {COMPUTER}, nothing to download."),
+    ]
+    if features.ASSISTANT_THROUGH_READER:
+        choices.append((kokoro.SCREEN_READER,
+                        f"Your screen reader: {ASSISTANT_READERS} speaks "
+                        "Claude's answers itself, the lightest of all. With "
+                        f"neither running, the {SYSTEM_VOICE} answers."))
+    return choices
+
+
+def ask_voice(parent):
+    """The voice the user chooses for the assistant, or None for Cancel."""
+    choices = voice_choices()
+    index = choose(parent,
+                   "Which voice should Claude answer in? You can change it "
+                   "later in App settings, on the Voice Assistant tab.",
+                   "Claude's voice", [label for _value, label in choices])
+    return None if index is None else choices[index][0]
 
 
 def change(launcher_on, assistant_on, voice_input=None, told=False):
