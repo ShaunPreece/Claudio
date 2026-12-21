@@ -395,6 +395,7 @@ def test_stopping_voice_ends_the_lock(service):
 
 class Speaker:
     speaking = False
+    cuts = 0
 
     def __init__(self):
         self.said = []

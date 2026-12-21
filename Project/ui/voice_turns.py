@@ -45,6 +45,22 @@ class VoiceTurns:
         # When the conversation last finished a turn, by the monotonic clock,
         # or None while it has none.
         self._last_turn_at = None
+        # The speaker's `cuts` as the spoken turn began. A screen reader
+        # that cuts a line off ends the answer: the speaker drops what is
+        # queued, and the rest of the reply, still being written, is left
+        # unsaid here, or the user would hear it resume past a gap.
+        self._cuts_at = self._cuts()
+
+    def _cuts(self):
+        return self.speaker.cuts if self.speaker is not None else 0
+
+    def _cut_off(self):
+        return self._cuts() != self._cuts_at
+
+    def _answering(self):
+        """A spoken prompt is on its way: its reply is spoken."""
+        self.active = True
+        self._cuts_at = self._cuts()
 
     def say(self, text):
         if self.speaker is not None:
@@ -92,12 +108,12 @@ class VoiceTurns:
         if not busy and self._quiet_too_long():
             log("new conversation after a quiet spell", name="voice")
             self._start_afresh()
-            self.active = True
+            self._answering()
             # Held until the new session is ready, without the "not ready
             # yet" line: the wait is ours, not something to explain.
             frame.send_spoken(text, after_turn=True)
             return
-        self.active = True
+        self._answering()
         if busy:
             # Sent once the turn has ended; sent into the running turn, it
             # would be cancelled along with it. Either way the rest of that
@@ -143,7 +159,8 @@ class VoiceTurns:
 
     def _speaking(self, idle):
         return (self.active and not idle and not self.replacing
-                and not self.stopping and not self._listening)
+                and not self.stopping and not self._listening
+                and not self._cut_off())
 
     def on_delta(self, text, idle):
         if self._speaking(idle):
@@ -164,7 +181,7 @@ class VoiceTurns:
         self._last_turn_at = time.monotonic()
         if not self.active:
             return False
-        if self.replacing or self.stopping:
+        if self.replacing or self.stopping or self._cut_off():
             return True
         reason = result.reason
         problem = turn_end.explain(reason, result.is_error, result.api_status)

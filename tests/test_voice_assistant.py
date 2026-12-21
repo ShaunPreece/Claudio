@@ -34,6 +34,7 @@ def test_resumed_history_shows_only_what_was_said():
 
 class FakeSpeaker:
     speaking = False
+    cuts = 0
 
     def __init__(self):
         self.said = []
@@ -88,6 +89,25 @@ def test_spoken_reply_is_said_sentence_by_sentence():
     turns.on_delta(" I help?", idle=False)
     turns.on_block_end(idle=False)
     assert speaker.said == ["Hi there.", "How can I help?"]
+
+
+def test_a_line_the_screen_reader_cuts_off_ends_the_answer():
+    """Sentences still being written are not read past the gap, the turn
+    ends without Done, and the next spoken turn is spoken again."""
+    turns, _frame, speaker = assistant()
+    turns.heard("hello")
+    turns.on_delta("Hi there. ", idle=False)
+    speaker.cuts += 1
+    turns.on_delta("More to come. ", idle=False)
+    turns.on_block_end(idle=False)
+    assert speaker.said == ["Hi there."]
+    assert turns.on_turn_complete(ev.TurnResult(reason="completed"),
+                                  False) is True
+    assert speaker.said == ["Hi there."]
+    turns.on_busy(False)
+    turns.heard("and now")
+    turns.on_delta("Heard again. ", idle=False)
+    assert speaker.said == ["Hi there.", "Heard again."]
 
 
 def test_typed_turn_is_not_spoken():

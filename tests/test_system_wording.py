@@ -29,6 +29,8 @@ ALLOWED = {
     ("ui/user_guide_dialog.py", "*"): "lines marked per system (for_system)",
     ("ui/claude_updates.py", "Windows"):
         "only with updater.LOCKED_WHILE_RUNNING, empty on a Mac",
+    ("ui/feature_switches.py", "Narrator"):
+        "only with features.ASSISTANT_THROUGH_READER, off on a Mac",
 
     ("voice/keys.py", "Windows"): "a modifier's Windows name, beside the Mac's",
     ("selfdrive/doctrine.py", "NVDA"): "Windows' reader paragraphs, Windows only",

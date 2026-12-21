@@ -219,13 +219,20 @@ _VOICE = f"""\
   say next replaces what it was doing. Say "stop", "cancel" or "never mind"
   on its own and Claude stops altogether, with a soft falling tone and nothing
   said. That works in a Claudio window too, the same as its Stop button.
-  Switching it on the first time downloads Claude's natural voice and speech
-  recognition, about {kokoro.DOWNLOAD_MB + voice_models.DEFAULT_DOWNLOAD_MB} megabytes, in a window that shows the
-  progress and stays open until it is done. If you cancel it or it fails,
+  When you switch it on the first time, Claudio asks which voice Claude
+  answers in. The natural voice sounds the most like a person, but needs a
+  fast computer and a {kokoro.DOWNLOAD_MB} megabyte download.
+  [Windows] The Windows voice works on any PC, including slower ones. Your screen reader, NVDA or JAWS, also works on any PC, but moving around in another app stops Claude's answer. Narrator cannot speak Claude's answers, so with Narrator the Windows voice answers instead.
+  [Mac] The Mac's system voice works on any Mac, including slower ones.
+  Switching it on also downloads speech recognition, about
+  {voice_models.DEFAULT_DOWNLOAD_MB} megabytes, in a window that shows the
+  progress and stays open until it is done. If the natural voice is chosen
+  but not downloaded, because you cancelled or the download failed,
   [Windows] Claude speaks in a Windows voice meanwhile,
   [Mac] Claude speaks in the Mac's system voice meanwhile,
   and Download missing voice files, on the Voice Assistant tab of App
-  settings, fetches whatever is still missing.
+  settings, fetches whatever is still missing. Remove natural voice files,
+  on the same tab, frees the space once another voice is chosen.
   Speaking into a Claudio window never needs the natural voice, which is why
   it belongs to the Voice Assistant.
   It answers in the Assistant on the Projects menu, so

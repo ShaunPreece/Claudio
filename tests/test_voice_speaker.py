@@ -360,6 +360,9 @@ def test_a_line_the_user_cuts_off_drops_the_rest_of_the_answer(monkeypatch):
         speaker.release()
         assert settle(lambda: not speaker.speaking)
         assert [text for text, _i in reader.spoken] == ["One."]
+        # Counted, for `ui.voice_turns` to leave the rest of the reply
+        # unsaid.
+        assert speaker.cuts == 1
         # The next answer is spoken as normal.
         speaker.say("Four.")
         assert settle(lambda: len(reader.spoken) == 2)

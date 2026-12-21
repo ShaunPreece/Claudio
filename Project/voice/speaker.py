@@ -83,6 +83,9 @@ class Speaker:
         # in, so everything queued before a silence is dropped unspoken, and
         # the one being spoken is cut short by its poll.
         self._generation = 0
+        # How many lines the screen reader has cut off. Written on the
+        # speaker's thread only.
+        self.cuts = 0
         # Clear while the microphone is open. See `hold`.
         self._open = threading.Event()
         self._open.set()
@@ -208,11 +211,15 @@ class Speaker:
             spoken = self._channel.speak(text, poll=poll)
         if (self._through_reader and spoken is False
                 and generation == self._generation):
-            # Cut off by the user, not by `silence`: the reader's own
-            # Control stops the whole answer, as it stops any speech.
+            # Cut off by the reader, not by `silence`: Control, or anything
+            # else the reader speaks, such as a focus change, and it cannot
+            # say which. Either stops the whole answer, as it stops any
+            # speech: what is queued goes here, and what is still to come is
+            # left unsaid by `ui.voice_turns`, which watches `cuts`.
             log("the screen reader cut a line off: the rest of the answer "
                 "is dropped", name="voice")
             self._generation += 1
+            self.cuts += 1
 
     def _run(self):
         with channels.speech_thread():

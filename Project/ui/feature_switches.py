@@ -158,18 +158,23 @@ def voice_choices():
     """(setting, label) for the question `ask_voice` puts, lightest last."""
     natural = kokoro.setting_for(kokoro.DEFAULT_VOICE)
     download = ("" if kokoro.is_downloaded()
-                else f" A {kokoro.DOWNLOAD_MB} megabyte download.")
+                else f", and a {kokoro.DOWNLOAD_MB} megabyte download")
     choices = [
-        (natural, "Natural voice: sounds the most like a person, and needs "
-                  f"a fast {COMPUTER} to keep up.{download}"),
+        (natural, "Natural voice: sounds the most like a person. Needs a "
+                  f"fast {COMPUTER}{download}."),
         (kokoro.WINDOWS_DEFAULT,
-         f"{OS_NAME} voice: quick on any {COMPUTER}, nothing to download."),
+         f"{OS_NAME} voice: works on any {COMPUTER}, including slower ones. "
+         "Nothing to download."),
     ]
     if features.ASSISTANT_THROUGH_READER:
+        # Narrator is named because "your screen reader" includes it to a
+        # Narrator user, and it has no way for an app to speak through it.
         choices.append((kokoro.SCREEN_READER,
-                        f"Your screen reader: {ASSISTANT_READERS} speaks "
-                        "Claude's answers itself, the lightest of all. With "
-                        f"neither running, the {SYSTEM_VOICE} answers."))
+                        f"Your screen reader, {ASSISTANT_READERS}: works on "
+                        f"any {COMPUTER}. Moving around in another app stops "
+                        "Claude's answer. Narrator cannot speak Claude's "
+                        f"answers, so with Narrator the {SYSTEM_VOICE} "
+                        "answers instead."))
     return choices
 
 

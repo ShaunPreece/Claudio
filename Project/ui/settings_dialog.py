@@ -567,7 +567,8 @@ class SettingsDialog(ThemedDialog):
             f"{kokoro.DOWNLOAD_MB} megabytes, and need a fast {COMPUTER} to "
             f"keep up. {SYSTEM_VOICES} are already on this {COMPUTER}"
             + (f", and your screen reader, {ASSISTANT_READERS}, speaks "
-               "Claude's answers itself, the lightest of all."
+               "Claude's answers itself, though moving around in another "
+               "app stops them."
                if features.ASSISTANT_THROUGH_READER else "."))
         assistant.Add(self.assistant_voice_choice, 0, wx.ALL, 8)
 
