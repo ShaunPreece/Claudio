@@ -57,11 +57,14 @@ def outcome(step, answered=False):
             said, "Do what they asked. Everything you had planned is out of "
                   "date, so look again before you act, and do not repeat "
                   "anything they may already have done.")
-    # Prepended: it changes what everything after it is worth.
+    # Prepended: it changes what everything after it is worth. Only a run
+    # the user let go on reaches a step, as Stop ends it, so this says they
+    # chose to continue: told only that they meddled, Claude ends the drive.
     meddled = (
-        "The user used their own keyboard or mouse, which went into the target. "
-        "Anything you found before this may have moved or changed: look again "
-        "before you act. "
+        "The user used their own keyboard or mouse, which paused the drive, "
+        "and then chose to continue, so carry on with the task. Anything you "
+        "found before this may have moved or changed: look again before you "
+        "act. "
         if step.get("interfered") else ""
     )
     if result != "done":
