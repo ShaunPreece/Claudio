@@ -9,7 +9,8 @@ import permissions
 import settings
 import updater
 from system_names import SHORTCUT_KEY
-from ui import sign_in_dialog
+from ui import account_info_dialog, sign_in_dialog
+from ui.worker import run_off_ui
 
 
 # The terminal fallback opens Claude Code's own /login menu rather than
@@ -54,6 +55,28 @@ def start_background():
         background.start_for_window()
 
 
+def account_intro(status):
+    """(intro, way out) for the Sign in window, from `claude auth status`
+    data, when somebody is signed in; None when nobody is, or it cannot be
+    told, for the caller's own words.
+
+    A FREE LOGIN IS NOT OFFERED AS ONE TO KEEP. Claude Code reports it as
+    signed in, and it fails only once Claude Code is used."""
+    if not (isinstance(status, dict) and status.get("loggedIn") is True):
+        return None
+    email = status.get("email")
+    who = f" as {email}" if email else ""
+    if updater.on_free_plan(status):
+        return (f"You are signed in{who}. {sign_in_dialog.FREE_PLAN_WORDS} "
+                "To sign in with a different account now, press Continue. "
+                "Otherwise press Later.", "&Later")
+    plan = account_info_dialog.plan_label(status)
+    on = f", on the {plan} plan" if plan else ""
+    return (f"You are signed in{who}{on}. To switch to a different Claude "
+            "account, press Continue. Otherwise press Keep this account.",
+            "&Keep this account")
+
+
 def sign_in(parent, after_success, intro="", cancel_label="Cancel", cwd=None):
     """Sign in inside Claudio, opening the terminal if the user chooses it or
     the in-app sign-in fails and they accept it. Returns (outcome, account,
@@ -88,14 +111,24 @@ class SignIn:
         self.frame = frame
 
     def on_login_account(self, _event=None):
+        # Who is signed in first, as setup asks, so the window can say so.
+        # A probe that fails opens it as if nobody were.
+        run_off_ui(updater.auth_status, self._sign_in,
+                   lambda _exc: self._sign_in(None), owner=self.frame,
+                   name="login-auth")
+
+    def _sign_in(self, status):
         frame = self.frame
+        if not frame:
+            return
+        intro, cancel_label = account_intro(status) or ("", "Cancel")
         # A conversation in progress is kept: it would be lost to a restart,
         # so the user is told how to move onto the new login instead.
         keep = frame.conversation_in_progress()
         outcome, _account, said = sign_in(
             frame,
             f"Start a new conversation, with {SHORTCUT_KEY}+N, to use this account."
-            if keep else "", cwd=frame.cwd)
+            if keep else "", intro, cancel_label, cwd=frame.cwd)
         if said:
             frame.notify(said, "Sign in")
         if outcome == sign_in_dialog.SIGNED_IN and not keep and frame.engine:

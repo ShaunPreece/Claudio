@@ -41,7 +41,6 @@ import updater
 from applog import log
 from focus_log import FocusLog
 from ui import (
-    account_info_dialog,
     announce,
     claude_install,
     feature_switches,
@@ -375,27 +374,10 @@ class WelcomeWindow(ThemedDialog):
         free = updater.on_free_plan(status)
         # The sign-in dialog is the question: it explains, and nothing starts
         # until Continue, so a message box asking first would ask twice.
-        if free:
-            # Not offered as an account to keep: a free login is signed in as
-            # far as Claude Code says, and fails only once it is used.
-            who = f" as {email}" if email else ""
-            intro = (f"You are signed in{who}. {sign_in_dialog.FREE_PLAN_WORDS} "
-                     "To sign in with a different account now, press "
-                     "Continue. Otherwise press Later.")
-            cancel_label = "&Later"
-        elif logged_in:
-            who = f" as {email}" if email else ""
-            plan = account_info_dialog.plan_label(status)
-            on = f", on the {plan} plan" if plan else ""
-            intro = (f"You are signed in{who}{on}. To switch to a different "
-                     "Claude account, press Continue. Otherwise press Keep "
-                     "this account.")
-            cancel_label = "&Keep this account"
-        else:
-            intro = ("You are not signed in to a Claude account yet. Press "
-                     "Continue to sign in now, or Later to do it from the "
-                     "Claude menu another time.")
-            cancel_label = "&Later"
+        intro, cancel_label = sign_in.account_intro(status) or (
+            "You are not signed in to a Claude account yet. Press Continue "
+            "to sign in now, or Later to do it from the Claude menu another "
+            "time.", "&Later")
         after = ("Next, choose where your projects are kept."
                  if not settings.PROJECTS_ROOT.get() else "")
         outcome, account, said = sign_in.sign_in(

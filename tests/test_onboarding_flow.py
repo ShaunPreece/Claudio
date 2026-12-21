@@ -299,6 +299,19 @@ def test_the_plan_is_read_from_the_account(status, free, plan):
     assert account_info_dialog.plan_label(status) == plan
 
 
+def test_the_sign_in_window_opens_with_the_account_and_its_plan():
+    """The same words in setup and in Log in or change account."""
+    free_intro, free_way_out = sign_in.account_intro(_FREE)
+    assert "free Claude plan" in free_intro
+    assert free_way_out == "&Later"
+    team_intro, team_way_out = sign_in.account_intro(
+        {"loggedIn": True, "email": "a@b.c", "subscriptionType": "team"})
+    assert "signed in as a@b.c, on the Team plan" in team_intro
+    assert team_way_out == "&Keep this account"
+    assert sign_in.account_intro({"loggedIn": False}) is None
+    assert sign_in.account_intro(None) is None
+
+
 def test_the_assistant_line_says_how_to_reach_it(monkeypatch):
     """The summary's instruction for the Voice Assistant has to be one the
     listener acts on: it takes only a greeting before the name."""
