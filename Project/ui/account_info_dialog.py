@@ -32,6 +32,13 @@ _API_PROVIDER_LABELS = {
 }
 
 
+def plan_label(status):
+    """The plan of `claude auth status` data, as Account info names it, or
+    "" when it does not say."""
+    value = status.get("subscriptionType") if isinstance(status, dict) else None
+    return _pretty(value, _SUBSCRIPTION_LABELS) if value else ""
+
+
 def _pretty(value, table):
     if not value:
         return "(unknown)"

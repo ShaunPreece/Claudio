@@ -65,6 +65,14 @@ _REPLY_SETTLE_MS = 1000
 
 _WAITING = "Waiting for you to sign in in your browser. Press to return to it"
 
+# Said wherever a login turns out to be on the free plan (`updater.on_free_plan`),
+# which signs in like any other and fails only when Claude Code is used.
+FREE_PLAN_WORDS = (
+    "This account is on the free Claude plan, which Claude Code cannot use. "
+    "Upgrade it to Pro or another paid plan on claude.ai, or sign in with a "
+    "different account."
+)
+
 _TERMINAL_OFFER = (
     "You can sign in using a terminal instead. It asks which kind of account "
     "you have, then opens your browser the same way. If the browser cannot "
@@ -569,6 +577,8 @@ def sign_in(parent, after_success="", intro="", cancel_label="Cancel"):
     if outcome == SIGNED_IN:
         who = account.get("email") or "your account"
         text = f"You are signed in to Claude as {who}."
+        if updater.on_free_plan(account):
+            text += f"\n\n{FREE_PLAN_WORDS}"
         if after_success:
             text += f"\n\n{after_success}"
         result = _ResultDialog(parent, "Signed in", text, offer_terminal=False)

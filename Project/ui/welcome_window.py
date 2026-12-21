@@ -41,6 +41,7 @@ import updater
 from applog import log
 from focus_log import FocusLog
 from ui import (
+    account_info_dialog,
     announce,
     claude_install,
     feature_switches,
@@ -70,6 +71,9 @@ TITLE = "Welcome to Claudio"
 
 _LOGIN_ITEM = "Log in or change account, on the Claude menu"
 _SETTINGS_ITEM = "App settings, on the Tools menu"
+_FREE_PLAN_LINE = (
+    "Your Claude account is on the free plan, which Claude Code cannot use. "
+    f"Once it is upgraded, or to use another account, choose {_LOGIN_ITEM}.")
 
 _WRAP_DIP = 520
 
@@ -368,13 +372,24 @@ class WelcomeWindow(ThemedDialog):
         """`status` is `claude auth status` data, or None."""
         logged_in = isinstance(status, dict) and status.get("loggedIn") is True
         email = status.get("email") if isinstance(status, dict) else None
+        free = updater.on_free_plan(status)
         # The sign-in dialog is the question: it explains, and nothing starts
         # until Continue, so a message box asking first would ask twice.
-        if logged_in:
+        if free:
+            # Not offered as an account to keep: a free login is signed in as
+            # far as Claude Code says, and fails only once it is used.
             who = f" as {email}" if email else ""
-            intro = (f"You are signed in{who}. To switch to a different Claude "
-                     "account, press Continue. Otherwise press Keep this "
-                     "account.")
+            intro = (f"You are signed in{who}. {sign_in_dialog.FREE_PLAN_WORDS} "
+                     "To sign in with a different account now, press "
+                     "Continue. Otherwise press Later.")
+            cancel_label = "&Later"
+        elif logged_in:
+            who = f" as {email}" if email else ""
+            plan = account_info_dialog.plan_label(status)
+            on = f", on the {plan} plan" if plan else ""
+            intro = (f"You are signed in{who}{on}. To switch to a different "
+                     "Claude account, press Continue. Otherwise press Keep "
+                     "this account.")
             cancel_label = "&Keep this account"
         else:
             intro = ("You are not signed in to a Claude account yet. Press "
@@ -386,14 +401,20 @@ class WelcomeWindow(ThemedDialog):
         outcome, account, said = sign_in.sign_in(
             self, after, intro, cancel_label, cwd=os.path.expanduser("~"))
         settings.SIGN_IN_OFFERED.save(True)
-        self._record_sign_in(outcome, account, said, logged_in, email)
+        self._record_sign_in(outcome, account, said, logged_in, email, free)
         wx.CallAfter(self._advance)
 
-    def _record_sign_in(self, outcome, account, said, logged_in, email):
+    def _record_sign_in(self, outcome, account, said, logged_in, email,
+                        free=False):
+        """`free`: the login found before signing in is on the free plan."""
         record = self.record
         if outcome == sign_in_dialog.SIGNED_IN:
             who = (account or {}).get("email") or "your Claude account"
             record.done.append(f"You are signed in as {who}.")
+            if updater.on_free_plan(account):
+                record.later.append(_FREE_PLAN_LINE)
+        elif free and outcome == sign_in_dialog.CANCELLED:
+            record.later.append(_FREE_PLAN_LINE)
         elif outcome == sign_in_dialog.TERMINAL:
             record.later.append(said)
         elif outcome == sign_in_dialog.FAILED:

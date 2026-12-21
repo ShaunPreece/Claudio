@@ -266,6 +266,39 @@ def test_each_sign_in_outcome_is_recorded(outcome, logged_in, done, later):
         assert any(later in line for line in window.record.later)
 
 
+_FREE = {"loggedIn": True, "email": "a@b.c", "subscriptionType": "free"}
+
+
+@pytest.mark.parametrize("outcome, account, free", [
+    # A free login kept, which Claude Code says is signed in.
+    (sign_in_dialog.CANCELLED, None, True),
+    # Signing in afresh with a free account.
+    (sign_in_dialog.SIGNED_IN, _FREE, False),
+])
+def test_a_free_plan_is_left_for_later_not_kept(outcome, account, free):
+    window = SimpleNamespace(record=SetupRecord())
+    WelcomeWindow._record_sign_in(window, outcome, account, "", True,
+                                  "a@b.c", free)
+    assert not any("You kept" in line for line in window.record.done)
+    assert any("free plan" in line for line in window.record.later)
+
+
+@pytest.mark.parametrize("status, free, plan", [
+    (_FREE, True, "Free"),
+    ({"loggedIn": True, "subscriptionType": "team"}, False, "Team"),
+    ({"loggedIn": False, "subscriptionType": "free"}, False, "Free"),
+    ({"loggedIn": True}, False, ""),
+    ({"error": "no answer"}, False, ""),
+    (None, False, ""),
+])
+def test_the_plan_is_read_from_the_account(status, free, plan):
+    from ui import account_info_dialog
+    from updater import on_free_plan
+
+    assert on_free_plan(status) is free
+    assert account_info_dialog.plan_label(status) == plan
+
+
 def test_the_assistant_line_says_how_to_reach_it(monkeypatch):
     """The summary's instruction for the Voice Assistant has to be one the
     listener acts on: it takes only a greeting before the name."""

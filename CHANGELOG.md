@@ -16,7 +16,9 @@ Renamed to its version when that version is built.
   a code to paste into Claudio.
 - New: the Sign in window says that Claude Code needs a paid Claude plan
   (Pro, Max, Team or Enterprise) or an Anthropic Console account. A free
-  Claude account cannot sign in to it.
+  Claude account cannot sign in to it. Setup names the plan of the account
+  you are signed in with, and says so when it is a free one rather than
+  offering to keep it.
 - New: the Voice Assistant can answer in a Windows voice or through your
   screen reader, NVDA or JAWS, with nothing to download. It asks which voice
   when you switch it on, and App settings can remove the natural voice's
