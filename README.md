@@ -27,8 +27,9 @@ Download the installer from [Claudio's page on the Slight Perception
 website](https://slightperception.com/apps/claudio/) and run it. It is a per-user
 install, so there is no admin prompt.
 
-You also need **Claude Code** itself, with your own Anthropic account or
-subscription. Claudio does not include Claude Code; it drives the copy on your
+You also need **Claude Code** itself, with a paid Claude plan (Pro, Max, Team or
+Enterprise) or an Anthropic Console account. A free Claude account cannot sign
+in to Claude Code. Claudio does not include Claude Code; it drives the copy on your
 machine. On first run, a Welcome to Claudio window installs Claude Code if it
 is missing, signs you in, and helps you choose a projects folder. Its last step
 offers voice input, the Project Launcher and the Voice Assistant, all described

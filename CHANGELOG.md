@@ -6,6 +6,18 @@ This file is the single source: the build script extracts the section matching
 the version being built and shows it in the installer, so release notes are
 written once and cannot drift from what ships.
 
+## Not yet released
+
+Renamed to its version when that version is built.
+
+- Fixed: when you sign in, a browser that opens the sign-in page behind
+  other windows is now brought to the front. If the page does not open at
+  all within a few seconds, Claudio opens a sign-in page itself, which shows
+  a code to paste into Claudio.
+- New: the Sign in window says that Claude Code needs a paid Claude plan
+  (Pro, Max, Team or Enterprise) or an Anthropic Console account. A free
+  Claude account cannot sign in to it.
+
 ## Mac, not yet released
 
 Kept for the first Mac release's notes. The Windows build never reads this

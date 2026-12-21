@@ -12,6 +12,8 @@ The platform supplies:
   - `process_name(pid)`: the program's executable name in lower case, or "".
   - `default_browser()`: the executable name that opens https links, as
     `process_name` gives it, or "" when the system will not say.
+  - `windows_of(executable)`: {handle: title} of the open windows of every
+    process with that executable name, as `process_name` gives it.
   - `SHELL_PROCESSES`: the system's own programs that can take the front
     while another app starts, such as an app switcher.
   - `bring_forward(handle)`: bring it to the front past whatever holds the
@@ -19,6 +21,9 @@ The platform supplies:
     dialog of its own in front, has arrived. Blocks; never on the UI thread.
   - `raise_window(handle)`: `bring_forward`, then the keyboard into the page
     when it is a browser. (landed, a line for the log or None).
+  - `let_any_take_front()`: let whichever process opens a window next take
+    the front, for one opened on this process's behalf by a process it
+    cannot name. Only while this process is in front.
   - `bring_own_forward(window)`: `bring_forward` for a wx window of this
     process. Blocks; never on the UI thread.
   - `activate(window)`: on the UI thread, take the front for a window this
@@ -50,6 +55,7 @@ if sys.platform == "win32":
         bring_own_forward,
         default_browser,
         front_window,
+        let_any_take_front,
         make_way,
         nearest_front,
         own_handle,
@@ -58,6 +64,7 @@ if sys.platform == "win32":
         set_listed,
         window_exists,
         window_title,
+        windows_of,
     )
 elif sys.platform == "darwin":
     from mac.foreground import (
@@ -68,6 +75,7 @@ elif sys.platform == "darwin":
         bring_own_forward,
         default_browser,
         front_window,
+        let_any_take_front,
         make_way,
         nearest_front,
         own_handle,
@@ -76,6 +84,7 @@ elif sys.platform == "darwin":
         set_listed,
         window_exists,
         window_title,
+        windows_of,
     )
 else:
     raise ImportError(f"No foreground for {sys.platform}: the Windows one is "

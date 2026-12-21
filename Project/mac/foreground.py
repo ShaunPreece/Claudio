@@ -106,6 +106,19 @@ def default_browser():
     return _executable_name(bundle.executableURL()) if bundle else ""
 
 
+def let_any_take_front():
+    """Nothing to grant: the system activates the app it opens a link in."""
+
+
+def windows_of(executable):
+    """A handle is an app and its title the app's name, so a page opening in
+    an app already running changes nothing here: only the app starting is
+    seen."""
+    return {app.processIdentifier(): app.localizedName() or ""
+            for app in NSWorkspace.sharedWorkspace().runningApplications()
+            if _executable_name(app.executableURL()) == executable}
+
+
 def bring_forward(handle):
     if handle == os.getpid():
         return _activate_self(None)

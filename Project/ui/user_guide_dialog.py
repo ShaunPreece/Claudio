@@ -328,14 +328,19 @@ not done.
    Check for Claude Code updates.
 
 2. Signing in. Claudio uses the same Claude account and login as the terminal.
+   Claude Code needs a paid Claude plan (Pro, Max, Team or Enterprise) or an
+   Anthropic Console account; a free Claude account cannot sign in to it.
    If you are not signed in, Claudio's Sign in window explains what will
    happen. When you press Continue, your web browser opens by itself at the
    Claude sign-in page; approve access there, and Claudio
    comes back to the front and tells you which account you are signed in as. If
-   the website shows a code instead, choose "The website showed a code" in the
-   Sign in window, paste it into the box that appears and press Enter. If the
-   browser does not open, "The browser did not open" puts the sign-in link on
-   the clipboard to paste into your browser. If signing in inside
+   the page opens behind other windows, Claudio brings it to the front. If it
+   does not open at all within a few seconds, Claudio opens a sign-in page
+   itself; that page shows a code, so press the focused button in the Sign in
+   window, paste the code into the box that appears and press Enter. The same
+   box is behind "The website showed a code". If no browser opens, "The
+   browser did not open" puts the sign-in link on the clipboard to paste into
+   your browser. If signing in inside
    Claudio does not work, it offers a terminal instead, which signs you in the
    same way. If you are already signed in, Claudio simply asks whether you want
    to switch accounts.

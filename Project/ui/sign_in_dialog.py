@@ -13,6 +13,14 @@ A code the website shows is asked for in a third modal over the waiting one
 
 CLAUDIO IS BROUGHT BACK TO THE FRONT before the result opens. The user finishes
 in the browser, and a result dialog opening behind it is never heard.
+
+Claude Code opens the browser itself, and the page it opens hands the login
+back by itself. Claudio, being in front, lets the browser take the front
+(`foreground.let_any_take_front`). When that page still does not come to the
+front, Claudio brings the
+browser's window forward if the page arrived in one, and otherwise opens the
+link Claude Code printed, which ends at a page showing a code to paste: an
+extra step, so only the last resort.
 """
 
 import os
@@ -25,6 +33,7 @@ import foreground
 import login
 import updater
 from ui import announce
+from ui.browser import open_in_browser
 from ui.clipboard import copy_to_clipboard
 from ui.dark_mode import ThemedDialog
 from ui.paragraphs import add_paragraphs, set_wrapped
@@ -38,9 +47,15 @@ FAILED = "failed"
 
 _WRAP_DIP = 500
 
-# How long to watch for the browser taking the foreground after the login
-# starts. Long enough for a browser that has to start from cold.
-_BROWSER_WATCH = 20.0
+# How long, after Continue, a browser already running gets to show the page,
+# and one not running to open a window at all, before Claudio opens the page
+# itself. A new tab usually arrives within 2 seconds and a browser starting
+# from cold within 10, so both leave a margin.
+_RUNNING_WAIT = 5.0
+_COLD_WAIT = 15.0
+# How long a window the page arrived in gets to come to the front by itself
+# before it is brought forward.
+_ARRIVAL_GRACE = 1.0
 _BROWSER_POLL = 0.2
 
 # How long a reply to a pasted code waits before it is spoken. A rejection
@@ -66,6 +81,20 @@ def is_browser(process, browser):
     return bool(process) and process not in foreground.SHELL_PROCESSES
 
 
+def page_window(before, now):
+    """The browser window the sign-in page arrived in, from its windows
+    ({handle: title}) when the login started and now: a new one, or one whose
+    title changed, as a browser's does when a tab opens. None if none has.
+
+    A page that leaves its window's title as it was is not seen, and a title
+    that changes by itself, such as a count of unread messages, is taken for
+    the page."""
+    for handle, title in now.items():
+        if before.get(handle) != title:
+            return handle
+    return None
+
+
 class _WaitingDialog(ThemedDialog):
     """Explains what will happen, then stays open while the user signs in in
     the browser.
@@ -87,7 +116,11 @@ class _WaitingDialog(ThemedDialog):
         outer = wx.BoxSizer(wx.VERTICAL)
         add_paragraphs(self, outer, (
             (f"{intro}\n\n" if intro else "")
-            + "When you press Continue, your browser opens at the Claude "
+            + "Claude Code needs a paid Claude plan: Pro, Max, Team or "
+            "Enterprise. A free Claude account cannot sign in to it. To use "
+            "an Anthropic Console account, which is billed by use, choose Use "
+            "a terminal instead.\n\n"
+            "When you press Continue, your browser opens at the Claude "
             "sign-in page. Sign in there and approve access. Claudio comes "
             "back to the front by itself once you are signed in.\n\n"
             "If the website shows a code instead, or the browser does not "
@@ -131,6 +164,9 @@ class _WaitingDialog(ThemedDialog):
 
         self.login = login.Login(on_change=lambda: wx.CallAfter(self._changed))
         self._begun = False
+        # What Continue does once the login has begun: return to the browser,
+        # until Claudio has had to open the page itself.
+        self._continue_action = self._return_to_browser
         # The browser window the sign-in page opened in, once seen.
         self._browser = None
         self._returning = False
@@ -147,7 +183,7 @@ class _WaitingDialog(ThemedDialog):
 
     def _on_continue(self, _event):
         if self._begun:
-            self._return_to_browser()
+            self._continue_action()
             return
         self._begun = True
         self.terminal_btn.Hide()
@@ -160,27 +196,41 @@ class _WaitingDialog(ThemedDialog):
         # it. The new name is what a user coming back here hears first, and it
         # is what tells them the browser is open behind.
         self.continue_btn.SetLabel(_WAITING)
+        # The browser's windows before the login starts, so the one the page
+        # arrives in can be told apart.
+        browser = foreground.default_browser()
+        before = foreground.windows_of(browser) if browser else {}
+        # Claude Code runs hidden and hands the link on, so the browser is
+        # started by a process that is not in front, or is already running
+        # and receives it: either way Windows can open the page behind.
+        foreground.let_any_take_front()
         try:
             self.login.start()
         except login.LoginError as exc:
             self._end(FAILED, str(exc))
             return
-        threading.Thread(target=self._watch_for_browser, name="signin-browser",
+        threading.Thread(target=self._watch_for_browser,
+                         args=(browser, before), name="signin-browser",
                          daemon=True).start()
 
-    def _watch_for_browser(self):
+    def _watch_for_browser(self, browser, before):
         """Note the browser window that takes the foreground after the login
         starts, with the sign-in page in it. Claude Code opens the browser
         itself, so this is the only way to learn which window it is.
+
+        A window the page arrived in that stays behind is brought forward;
+        if none arrives, Claudio opens the page itself.
 
         ONLY THE DEFAULT BROWSER'S WINDOW COUNTS. Any window can take the
         foreground meanwhile, the Alt+Tab switcher among them, and the
         waiting button would then return the user to that."""
         ours = os.getpid()
-        browser = foreground.default_browser()
         passed_over = set()
-        deadline = time.monotonic() + _BROWSER_WATCH
-        while time.monotonic() < deadline and self.outcome is None:
+        deadline = time.monotonic() + (_RUNNING_WAIT if before
+                                       else _COLD_WAIT)
+        arrived = arrived_at = None
+        while self.outcome is None:
+            now = time.monotonic()
             found = foreground.front_window()
             if found:
                 front, pid, title = found
@@ -195,8 +245,65 @@ class _WaitingDialog(ThemedDialog):
                         passed_over.add(front)
                         login.log(f"not the browser ({browser or 'unknown'}): "
                                   f"{front} {title!r} {process}")
+            if browser and arrived is None:
+                arrived = page_window(before, foreground.windows_of(browser))
+                if arrived is not None:
+                    arrived_at = now
+                    login.log(f"page arrived behind: {arrived} "
+                              f"{foreground.window_title(arrived)!r}")
+            if arrived is not None and now - arrived_at >= _ARRIVAL_GRACE:
+                self._bring_page_forward(arrived)
+                return
+            if arrived is None and now >= deadline:
+                login.log("browser window: the page never arrived")
+                wx.CallAfter(self._open_page_ourselves)
+                return
             time.sleep(_BROWSER_POLL)
-        login.log("browser window: never took the foreground")
+
+    def _bring_page_forward(self, handle):
+        """On the watcher's thread. A window that will not come forward is
+        treated as if the page never arrived."""
+        try:
+            landed, note = foreground.raise_window(handle)
+        except Exception as exc:
+            landed, note = False, f"{type(exc).__name__}: {exc}"
+        login.log(f"brought the page forward: landed={landed}"
+                  + (f", {note}" if note else ""))
+        if landed:
+            self._browser = handle
+        else:
+            wx.CallAfter(self._open_page_ourselves)
+
+    def _open_page_ourselves(self):
+        """Open the link Claude Code printed, whose page shows a code, and
+        make Continue the way to paste it. If no browser opens, Continue puts
+        the link on the clipboard instead. Either is said by renaming
+        Continue, which keeps focus while Claudio is in front.
+
+        Left alone once the user has found a way of their own: the code
+        dialog open, or the sign-in over."""
+        if (not self or self.outcome is not None or self.login.finished
+                or self._code_dialog is not None):
+            return
+        url = self.login.url
+        if not url:
+            login.log("no sign-in link to open")
+            return
+        # A browser already running receives the link from the shell, not
+        # from Claudio, so it needs the same grant.
+        foreground.let_any_take_front()
+        if open_in_browser(url):
+            login.log("opened the sign-in page ourselves")
+            self._continue_action = lambda: self._on_code_shown(None)
+            self.continue_btn.SetLabel(
+                "The sign-in page is open in your browser. When it shows a "
+                "code, press here to paste it")
+        else:
+            login.log("could not open the sign-in page")
+            self._continue_action = lambda: self._on_no_browser(None)
+            self.continue_btn.SetLabel(
+                "Your browser did not open. Press here to copy the sign-in "
+                "link")
 
     def _return_to_browser(self):
         if self._returning:

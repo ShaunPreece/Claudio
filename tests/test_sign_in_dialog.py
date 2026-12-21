@@ -27,7 +27,15 @@ def dialog(app, monkeypatch):
     # The watcher takes whatever window is in front for the browser, which in
     # a test run is the window the user is typing in, and a later Continue
     # raises it and moves focus into it.
-    monkeypatch.setattr(made, "_watch_for_browser", lambda: None)
+    monkeypatch.setattr(made, "_watch_for_browser", lambda *_args: None)
+    monkeypatch.setattr(sign_in_dialog.foreground, "default_browser",
+                        lambda: "msedge.exe")
+    monkeypatch.setattr(sign_in_dialog.foreground, "windows_of",
+                        lambda _exe: {})
+    # The real grant would let any window of the run take the user's front.
+    made.granted = []
+    monkeypatch.setattr(sign_in_dialog.foreground, "let_any_take_front",
+                        lambda: made.granted.append(True))
     monkeypatch.setattr(sign_in_dialog.login, "log", lambda _line: None)
     yield made
     made.Destroy()
@@ -42,10 +50,13 @@ def test_before_continue_only_continue_terminal_and_the_way_out(dialog):
 def test_nothing_starts_until_continue(dialog):
     # The browser takes the foreground the moment the login starts, so a
     # dialog that started it on opening would be cut off after a word.
-    assert dialog.started == []
+    assert dialog.started == dialog.granted == []
     dialog._on_continue(None)
     dialog._on_continue(None)
     assert dialog.started == [True]
+    # Claude Code runs hidden, so the browser may take the front only by
+    # Claudio's grant, given while Claudio is in front.
+    assert dialog.granted == [True]
 
 
 def test_after_continue_the_two_kinds_of_help(dialog):
@@ -196,6 +207,106 @@ def test_a_reply_superseded_or_after_the_end_is_not_said(dialog, monkeypatch):
     dialog._code_answered(2)
     assert open_dialog.answers == []
     dialog._code_dialog = None
+
+
+@pytest.mark.parametrize("now, arrived", [
+    ({1: "Inbox - Edge"}, None),
+    ({1: "Inbox - Edge", 2: "Sign in - Edge"}, 2),
+    ({1: "Sign in - Edge"}, 1),
+    ({}, None),
+])
+def test_the_page_arrives_in_a_new_or_retitled_window(now, arrived):
+    assert sign_in_dialog.page_window({1: "Inbox - Edge"}, now) == arrived
+
+
+@pytest.fixture
+def unseen(dialog, monkeypatch):
+    """The login begun, with its link printed, and the page never seen in a
+    browser: the code dialog records its instruction instead of opening."""
+    dialog._on_continue(None)
+    monkeypatch.setattr(dialog.login, "url", "https://claude.com/sign-in")
+    asked = []
+    monkeypatch.setattr(dialog, "_ask_for_code", asked.append)
+    dialog.asked = asked
+    return dialog
+
+
+def test_an_unseen_page_is_opened_and_continue_asks_for_the_code(unseen,
+                                                                 monkeypatch):
+    opened = []
+    monkeypatch.setattr(sign_in_dialog, "open_in_browser",
+                        lambda url: opened.append(url) or True)
+    unseen._open_page_ourselves()
+    assert opened == ["https://claude.com/sign-in"]
+    assert "press here to paste it" in unseen.continue_btn.GetLabel()
+    unseen._on_continue(None)
+    [instruction] = unseen.asked
+    assert "code" in instruction.lower()
+
+
+def test_no_browser_at_all_makes_continue_copy_the_link(unseen, monkeypatch):
+    copied = []
+    monkeypatch.setattr(sign_in_dialog, "open_in_browser", lambda _url: False)
+    monkeypatch.setattr(sign_in_dialog, "copy_to_clipboard",
+                        lambda url: copied.append(url) or True)
+    unseen._open_page_ourselves()
+    assert "copy the sign-in link" in unseen.continue_btn.GetLabel()
+    unseen._on_continue(None)
+    assert copied == ["https://claude.com/sign-in"]
+    [instruction] = unseen.asked
+    assert "clipboard" in instruction
+
+
+def test_the_page_is_not_opened_over_a_code_dialog(unseen, monkeypatch):
+    opened = []
+    monkeypatch.setattr(sign_in_dialog, "open_in_browser", opened.append)
+    unseen._code_dialog = _OpenCodeDialog()
+    unseen._open_page_ourselves()
+    unseen._code_dialog = None
+    assert opened == []
+    assert unseen.continue_btn.GetLabel() == sign_in_dialog._WAITING
+
+
+def test_the_paid_plan_is_said_before_continue(dialog):
+    text = " ".join(w.GetLabel() for w in dialog.GetChildren()
+                    if isinstance(w, wx.StaticText))
+    assert "free Claude account cannot sign in" in " ".join(text.split())
+
+
+@pytest.fixture
+def watch(dialog, monkeypatch):
+    """The real watcher, run in line with no waits, nothing ever in front,
+    and what it does at the end recorded instead of done."""
+    monkeypatch.setattr(sign_in_dialog, "_ARRIVAL_GRACE", 0)
+    monkeypatch.setattr(sign_in_dialog, "_BROWSER_POLL", 0)
+    monkeypatch.setattr(sign_in_dialog.foreground, "front_window",
+                        lambda: None)
+    monkeypatch.setattr(sign_in_dialog.foreground, "window_title",
+                        lambda _handle: "")
+    done = []
+    monkeypatch.setattr(dialog, "_bring_page_forward",
+                        lambda handle: done.append(("forward", handle)))
+    monkeypatch.setattr(sign_in_dialog.wx, "CallAfter",
+                        lambda work, *args: done.append(("open", work)))
+
+    def run(before, now, waits=0):
+        monkeypatch.setattr(sign_in_dialog, "_RUNNING_WAIT", waits)
+        monkeypatch.setattr(sign_in_dialog, "_COLD_WAIT", waits)
+        monkeypatch.setattr(sign_in_dialog.foreground, "windows_of",
+                            lambda _exe: now)
+        type(dialog)._watch_for_browser(dialog, "msedge.exe", before)
+        return done
+
+    return run
+
+
+def test_a_page_behind_is_brought_forward(dialog, watch):
+    assert watch({1: "Inbox"}, {1: "Sign in"}) == [("forward", 1)]
+
+
+def test_a_page_that_never_arrives_is_opened_by_claudio(dialog, watch):
+    assert watch({1: "Inbox"}, {1: "Inbox"}) == [
+        ("open", dialog._open_page_ourselves)]
 
 
 # One of the system's own programs, such as Windows' Explorer, which owns the

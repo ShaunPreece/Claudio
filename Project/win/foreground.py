@@ -8,9 +8,15 @@ import win32con
 import win32gui
 import win32process
 
+from applog import log
 from selfdrive import channel as channels
 
 from .selfdrive import apps, native, uia
+
+# A private instance, so this signature reaches no other module's calls.
+_user32 = ctypes.WinDLL("user32", use_last_error=True)
+_user32.AllowSetForegroundWindow.argtypes = [ctypes.c_uint]
+_ASFW_ANY = 0xFFFFFFFF
 
 
 SHELL_PROCESSES = frozenset({
@@ -59,6 +65,29 @@ def default_browser():
     return os.path.basename(apps.default_browser_path()).lower()
 
 
+def windows_of(executable):
+    """Owned windows (a dialog, a popup) are left out, and so are the hidden
+    and untitled ones a browser keeps for its own use: a page opens in a main
+    window. Each process is named once per call, as most own several
+    windows."""
+    names, found = {}, {}
+
+    def visit(hwnd, _extra):
+        if (win32gui.IsWindowVisible(hwnd)
+                and not win32gui.GetWindow(hwnd, win32con.GW_OWNER)):
+            title = win32gui.GetWindowText(hwnd)
+            if title:
+                _, pid = win32process.GetWindowThreadProcessId(hwnd)
+                if pid not in names:
+                    names[pid] = process_name(pid)
+                if names[pid] == executable:
+                    found[hwnd] = title
+        return True
+
+    win32gui.EnumWindows(visit, None)
+    return found
+
+
 def bring_forward(handle):
     return native.NativeChannel().focus(
         channels.Target(handle, win32gui.GetWindowText(handle))).landed
@@ -73,6 +102,16 @@ def raise_window(handle):
     where = uia.focus_in()
     return True, (f"page found={found}, focus on "
                   f"{where.describe() if where else 'unknown'}")
+
+
+def let_any_take_front():
+    """AllowSetForegroundWindow(ASFW_ANY): for a window opened on this
+    process's behalf by a process it cannot name in advance, such as the
+    browser a hidden child hands a link to. Only the foreground process may
+    grant it, and the grant lapses at the user's next input."""
+    if not _user32.AllowSetForegroundWindow(_ASFW_ANY):
+        log(f"could not let any process take the front "
+            f"({ctypes.get_last_error()})", name="foreground")
 
 
 def bring_own_forward(window):
