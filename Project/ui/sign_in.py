@@ -4,6 +4,7 @@ terminal running Claude Code's /login as the fallback (`TERMINAL_LOGIN`).
 """
 
 import background
+import login
 import permissions
 import settings
 import updater
@@ -70,7 +71,9 @@ def sign_in(parent, after_success, intro="", cancel_label="Cancel", cwd=None):
 def open_login_terminal(cwd, command):
     """Open a terminal running `command`, and say what to do there or, if
     none would open, what to run."""
-    if updater.open_claude_terminal(cwd=cwd, command=command):
+    opened = updater.open_claude_terminal(cwd=cwd, command=command)
+    login.log(f"terminal opened: {bool(opened)}")
+    if opened:
         return ("A terminal has opened. Follow its prompts to finish signing "
                 "in, then return to Claudio. If a conversation was already "
                 "running, start a new one after you sign in.")

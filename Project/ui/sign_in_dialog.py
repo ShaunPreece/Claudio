@@ -207,6 +207,7 @@ class _WaitingDialog(ThemedDialog):
         try:
             self.login.start()
         except login.LoginError as exc:
+            login.log(f"could not start: {exc}")
             self._end(FAILED, str(exc))
             return
         threading.Thread(target=self._watch_for_browser,
@@ -550,6 +551,9 @@ def sign_in(parent, after_success="", intro="", cancel_label="Cancel"):
     names its way out ("Later" in first-run setup). `after_success` is added
     to the success message, for what happens next.
     """
+    # Every way the window ends is logged, so a log with no login output in
+    # it still says whether Continue was ever pressed.
+    login.log(f"sign-in window opened ({cancel_label.replace('&', '')})")
     waiting = _WaitingDialog(parent, intro, cancel_label)
     try:
         waiting.ShowModal()
@@ -557,6 +561,7 @@ def sign_in(parent, after_success="", intro="", cancel_label="Cancel"):
                                     waiting.account)
     finally:
         waiting.Destroy()
+    login.log(f"outcome: {outcome}" + (f", {reason}" if reason else ""))
     if outcome in (TERMINAL, CANCELLED):
         return outcome, None
 
@@ -574,6 +579,7 @@ def sign_in(parent, after_success="", intro="", cancel_label="Cancel"):
     try:
         result.ShowModal()
         if result.chose_terminal:
+            login.log("outcome: terminal, chosen after the sign-in failed")
             return TERMINAL, None
     finally:
         result.Destroy()

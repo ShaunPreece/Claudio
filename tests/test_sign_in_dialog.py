@@ -334,6 +334,23 @@ def test_the_default_browser_is_named_by_its_executable():
     assert browser == "" or browser.endswith(".exe")
 
 
+def test_how_the_window_ended_is_logged_without_any_login(app, monkeypatch):
+    """A log with no login output in it still says Continue was never
+    pressed."""
+    logged = []
+    monkeypatch.setattr(sign_in_dialog.login, "log", logged.append)
+
+    def show(waiting):
+        waiting.outcome = sign_in_dialog.CANCELLED
+        return wx.ID_CANCEL
+
+    monkeypatch.setattr(sign_in_dialog._WaitingDialog, "ShowModal", show)
+    assert sign_in_dialog.sign_in(None, cancel_label="&Keep this account") == (
+        sign_in_dialog.CANCELLED, None)
+    assert logged == ["sign-in window opened (Keep this account)",
+                      "outcome: cancelled"]
+
+
 @pytest.mark.parametrize("offer_terminal", [True, False])
 def test_the_result_dialog_builds(app, offer_terminal):
     dialog = sign_in_dialog._ResultDialog(
