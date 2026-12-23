@@ -99,8 +99,7 @@ class ClaudeUpdates:
     def maybe_auto_check(self):
         """At most once a day, ask whichever installer manages Claude Code
         whether a newer version exists, and speak only if one definitely does.
-        A native install that updates itself answers no. No modal, no focus
-        change, no token cost."""
+        No modal, no focus change, no token cost."""
         if not self.frame.engine:
             return
         if time.time() - settings.CLAUDE_LAST_UPDATE_CHECK.get() < 24 * 3600:
@@ -232,13 +231,6 @@ class ClaudeUpdates:
             self._present(lambda d: d.offer("Claude Code is not installed",
                                             text, "&Install Claude Code"),
                           text)
-            return
-        if check.status == updater.SELF_UPDATING:
-            text = (
-                "Claude Code updates itself automatically, so there is "
-                f"nothing to check. Installed version {current}.")
-            self._present(lambda d: d.answer("Claude Code updates itself",
-                                             text), text)
             return
         if check.status == updater.UNKNOWN:
             self._show_unknown(current)

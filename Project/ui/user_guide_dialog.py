@@ -770,10 +770,9 @@ engine, so Claudio provides its own accessible versions.
   leaves it; when there is none, Close. While it installs, the only button
   is Please wait, which says how long it has been going. If the check itself
   fails, Update anyway runs the updater regardless, and it explains anything
-  that goes wrong. Claude Code installed with
-  Anthropic's own installer updates itself, and the window says so, unless
-  its automatic updates are turned off: then it is checked like any other.
-  This also installs Claude Code if it is missing. It is Claude Code that it
+  that goes wrong. Claude Code installed with Anthropic's own installer is
+  checked too, even though it updates itself, since its own updates can fall
+  behind. This also installs Claude Code if it is missing. It is Claude Code that it
   updates, the program Claudio runs, not Claudio itself. Claudio's own version
   has Check for Claudio updates, F12, on the Help menu.
 

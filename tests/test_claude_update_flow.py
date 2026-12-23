@@ -143,15 +143,6 @@ def test_an_update_that_installs_alongside_says_nothing_pauses(updates,
     assert "pauses" not in window.text
 
 
-def test_a_native_install_that_updates_itself_has_nothing_to_check(
-        updates, window):
-    answer(updates, "2.1.300", updater.UpdateCheck(updater.SELF_UPDATING),
-           "native")
-    assert window.title == "Claude Code updates itself"
-    assert "2.1.300" in window.text
-    assert window.install_label is None
-
-
 def test_an_unanswered_check_is_never_up_to_date(updates, window):
     answer(updates, "2.1.275", updater.UpdateCheck(updater.UNKNOWN))
     assert window.install_label == "&Update anyway"
@@ -372,13 +363,11 @@ def native(monkeypatch):
     return server
 
 
-def test_a_native_install_that_updates_itself_is_not_checked(native):
-    check = updater._native_check(doctor("enabled"))
-    assert check.status == updater.SELF_UPDATING and native.asked == []
-
-
-def test_with_its_updates_off_a_native_install_is_checked(native):
-    assert updater._native_check(doctor("disabled (config)")) == \
+@pytest.mark.parametrize("auto", ["enabled", "disabled (config)"])
+def test_a_native_install_is_checked_whether_or_not_it_updates_itself(
+        native, auto):
+    """Its own updater can stall while doctor still says it is enabled."""
+    assert updater._native_check(doctor(auto)) == \
         updater.UpdateCheck(updater.AVAILABLE, "2.1.341")
     assert native.asked == ["latest"]
 

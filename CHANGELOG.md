@@ -10,6 +10,10 @@ written once and cannot drift from what ships.
 
 Renamed to its version when that version is built.
 
+- Fixed: Check for Claude Code updates now checks Claude Code installed with
+  Anthropic's own installer, and offers the update when there is one. It used
+  to say Claude Code updates itself, even when those updates had stopped and
+  it was weeks behind.
 - Fixed: when you sign in, a browser that opens the sign-in page behind
   other windows is now brought to the front. If the page does not open at
   all within a few seconds, Claudio opens a sign-in page itself, which shows

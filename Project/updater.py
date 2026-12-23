@@ -400,10 +400,11 @@ def installation_report(version=None, check=None):
     lines.append(f"Version: {version or 'could not be read'}")
 
     method = detect_install_method(doctor)
-    native_note = ("It updates itself in the background."
-                   if auto_updates_on(doctor) is not False else
-                   "Its automatic updates are turned off, so Claudio updates "
-                   "it with claude update.")
+    own_updates = {True: "Its own automatic updates are on. ",
+                   False: "Its own automatic updates are off. "}.get(
+                       auto_updates_on(doctor), "")
+    native_note = (f"{own_updates}Claudio checks for updates and installs "
+                   "them with claude update.")
     described = {
         "native": f"Anthropic's own installer. {native_note}",
         MANAGER: MANAGER_DESCRIPTION,
@@ -423,8 +424,7 @@ def installation_report(version=None, check=None):
     # Deliberately silent on how far a package manager trails Anthropic's
     # releases (winget, often well over ten versions). The report answers
     # whether this install is at the newest version IT can reach; a version
-    # the user cannot have is noise. A native install that updates itself
-    # has nothing to check, so it gets no line at all.
+    # the user cannot have is noise.
     if check.status in outcome:
         lines.append(f"Update check: {outcome[check.status]}.")
 
@@ -655,17 +655,15 @@ def auth_status():
 
 AVAILABLE = "available"
 CURRENT = "current"
-SELF_UPDATING = "self_updating"
 UNKNOWN = "unknown"
 
 
 class UpdateCheck(typing.NamedTuple):
-    """The answer to "is there a newer Claude Code?", which has FOUR outcomes.
+    """The answer to "is there a newer Claude Code?", which has THREE outcomes.
 
-    status is AVAILABLE (version holds the newer one), CURRENT, SELF_UPDATING
-    (a native install with its background updater on, so there is nothing for
-    Claudio to do) or UNKNOWN. Keep UNKNOWN apart from CURRENT: a timed-out or unqueryable
-    check reported as "up to date" hides an update that is waiting.
+    status is AVAILABLE (version holds the newer one), CURRENT or UNKNOWN.
+    Keep UNKNOWN apart from CURRENT: a timed-out or unqueryable check reported
+    as "up to date" hides an update that is waiting.
     """
 
     status: str
@@ -730,9 +728,10 @@ NATIVE_RELEASES_URL = "https://downloads.claude.ai/claude-code-releases"
 def _native_check(doctor, current=None):
     """A native install has no check-only command: `claude update` installs
     whatever it finds. So the newest version comes from the server the
-    installer itself reads, on the channel the install follows."""
-    if auto_updates_on(doctor):
-        return UpdateCheck(SELF_UPDATING)
+    installer itself reads, on the channel the install follows.
+
+    Checked even when its own background updater is on: that updater can
+    stall for weeks with doctor still reporting it enabled."""
     latest = _native_latest(_update_channel(doctor))
     if current is None:
         current = installed_version()
