@@ -18,9 +18,8 @@
 import pytest
 
 from helpers import FakeEngine, FakeNarrator, call_tool, patch_driver, settle
-from selfdrive import choices as hk
+from selfdrive import choices, guide, system, tools
 from selfdrive import driver as drivers
-from selfdrive import guide, system, tools
 from selfdrive.channel import MOVED, ActionResult, Channel, Target
 from win.selfdrive import apps
 
@@ -147,7 +146,7 @@ def test_start_and_end_a_drive(conversation):
     assert "end_drive" in briefing
     assert NOT_DRIVING not in text(call("look"))
     # The default mode, and the briefing says so.
-    assert made[-1].mode == hk.SUPERVISED
+    assert made[-1].mode == choices.SUPERVISED
     assert "SUPERVISED: only an action that spends" in briefing
 
     # THE DRIVE ENDS AT end_drive, NOT AT THE END OF THE TURN, which can run on
@@ -177,7 +176,7 @@ def test_a_silent_drive_is_unattended_and_speaks_only_a_failure(conversation):
     driver, _items, call, made = conversation
     driver.borrow_engine(FakeEngine())
     briefing = text(call("start_drive", task="record the demo", silent=True))
-    assert made[-1].mode == hk.UNATTENDED
+    assert made[-1].mode == choices.UNATTENDED
     assert "SILENT" in briefing
     # Unattended, but the user is sitting there recording, so the briefing must
     # not say they are away.
@@ -198,12 +197,12 @@ def test_a_silent_drive_refuses_a_mode_that_asks(conversation):
     driver, _items, call, _made = conversation
     driver.borrow_engine(FakeEngine())
     out = call("start_drive", task="record the demo", silent=True,
-               mode=hk.SUPERVISED)
+               mode=choices.SUPERVISED)
     assert out.get("is_error") is True
     assert "unattended" in text(out)
     assert driver.run is None
     with pytest.raises(drivers.DriverError):
-        driver.attach("record the demo", hk.STEP_BY_STEP, silent=True)
+        driver.attach("record the demo", choices.STEP_BY_STEP, silent=True)
 
 
 def test_the_users_keys_pause_only_when_not_asked_otherwise(conversation):
@@ -216,7 +215,7 @@ def test_the_users_keys_pause_only_when_not_asked_otherwise(conversation):
     assert out.get("is_error") is True
     assert driver.run is None
     with pytest.raises(drivers.DriverError):
-        driver.attach("record the demo", hk.UNATTENDED, keys_pause=False)
+        driver.attach("record the demo", choices.UNATTENDED, keys_pause=False)
 
     out = call("start_drive", task="record the demo", silent=True,
                user_presses_keys=True)
@@ -268,7 +267,7 @@ def test_a_rehearsal_cannot_be_silent(conversation):
     assert out.get("is_error") is True
     assert driver.run is None
     with pytest.raises(drivers.DriverError):
-        driver.attach("record the demo", hk.UNATTENDED, silent=True,
+        driver.attach("record the demo", choices.UNATTENDED, silent=True,
                       rehearse=True)
 
 
@@ -339,10 +338,10 @@ def test_work_outside_the_drive_is_announced_once_per_long_stretch(conversation)
 # EVERY BRIEFING NAMES THE MODE THAT IS ACTUALLY RUNNING. A model that asked
 # for one mode and got another has only the briefing to find out from.
 @pytest.mark.parametrize("named, default, expected, briefing_says", [
-    ("step by step", hk.SUPERVISED, hk.STEP_BY_STEP, "STEP BY STEP:"),
-    ("Unattended", hk.SUPERVISED, hk.UNATTENDED, "UNATTENDED:"),
-    (None, hk.UNATTENDED, hk.UNATTENDED, "UNATTENDED:"),
-    ("supervised", hk.UNATTENDED, hk.SUPERVISED, "SUPERVISED:"),
+    ("step by step", choices.SUPERVISED, choices.STEP_BY_STEP, "STEP BY STEP:"),
+    ("Unattended", choices.SUPERVISED, choices.UNATTENDED, "UNATTENDED:"),
+    (None, choices.UNATTENDED, choices.UNATTENDED, "UNATTENDED:"),
+    ("supervised", choices.UNATTENDED, choices.SUPERVISED, "SUPERVISED:"),
 ])
 def test_named_mode_beats_the_saved_default(conversation, named, default,
                                             expected, briefing_says):

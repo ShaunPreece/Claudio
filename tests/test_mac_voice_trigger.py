@@ -68,7 +68,7 @@ def test_a_lock_combination_another_app_holds_stops_only_the_lock(carbon):
     trigger.stop()
 
 
-def test_probe_names_the_app_that_holds_a_key(carbon):
+def test_probe_says_a_held_key_needs_changing(carbon):
     assert mac.probe(COMBINATION) is None
     carbon["taken"].add(COMBINATION.hotkey())
     assert "Choose a different voice key" in mac.probe(COMBINATION)
@@ -98,7 +98,7 @@ def test_windows_keys_become_the_macs():
     assert all(hot_keys.carbon_key(0x0002, vk) for vk in every_key)
 
 
-def test_a_mac_offers_key_combinations_only(monkeypatch, saved_settings):
+def test_a_mac_offers_key_combinations_only(saved_settings):
     import settings
 
     if not keys._MAC:

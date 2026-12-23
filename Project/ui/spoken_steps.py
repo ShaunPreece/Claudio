@@ -40,6 +40,8 @@ class SpokenSteps:
         self._target = target
         self._steps = []
         self._speaking = False
+        # What follows the line being read, once it has been heard.
+        self._after = None
         self._waiting = ReaderWait()
 
     def say(self, sentence, then=None, kind=None):
@@ -66,6 +68,15 @@ class SpokenSteps:
         self._steps.append((show, then, kind))
         self._next()
 
+    def finish(self):
+        """The dialog has closed, so nothing more can be said in it: do now
+        what was waiting on its lines, `_next` running through the rest at
+        once with no dialog. Left to wait, those steps would run against the
+        next dialog to open."""
+        if self._speaking:
+            self._waiting.close()
+            self._heard()
+
     def close(self):
         """Drop everything pending. For a window that is closing: whatever was
         still to be said was for it."""
@@ -88,14 +99,16 @@ class SpokenSteps:
         show(dialog)
         said_at = time.monotonic()
         self._speaking = True
+        self._after = then
         self._waiting.until(
             lambda listener, now: screen_reader_audio.has_been_spoken(
                 listener, said_at, now),
-            then=lambda: self._heard(then),
+            then=self._heard,
             longest=LONGEST_LINE_SECONDS)
 
-    def _heard(self, then):
+    def _heard(self):
         self._speaking = False
+        then, self._after = self._after, None
         if then is not None:
             then()
         self._next()

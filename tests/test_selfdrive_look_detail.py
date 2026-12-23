@@ -14,7 +14,7 @@
 
 import pytest
 
-from helpers import UiaArray
+from helpers import UiaArray, control_list
 from selfdrive.channel import ChannelError, Target
 from win.selfdrive import desktop, uia
 
@@ -155,13 +155,21 @@ def test_a_control_is_matched_by_what_it_says_about_itself(words, matches):
     assert item.mentions(words) is matches
 
 
-def reading(monkeypatch, items, containing=None, within=None, scope=None):
+def looking(monkeypatch, items, containing=None, within=None, scope=None,
+            limit=300):
+    """A look at a window whose controls are `items`."""
     channel = desktop.RehearsalChannel()
     monkeypatch.setattr(channel, "_hwnd", lambda _target: 1)
-    monkeypatch.setattr(channel, "_read_resumed", lambda _hwnd: items)
+    monkeypatch.setattr(uia, "read_window", lambda _hwnd, scope, containing:
+                        control_list(*items, scope=scope, containing=containing,
+                                 limit=limit))
     monkeypatch.setattr(desktop.win32gui, "GetWindowText", lambda _hwnd: "Hydra")
     monkeypatch.setattr(uia, "scope_in", lambda _hwnd, _within: scope)
-    return channel.describe(Target(1, "Hydra"), containing, within).text
+    return channel.describe(Target(1, "Hydra"), containing, within)
+
+
+def reading(*args, **kwargs):
+    return looking(*args, **kwargs).text
 
 
 def part(label, numbers):
@@ -181,13 +189,25 @@ def test_look_narrowed_keeps_the_numbers_of_the_whole_window(monkeypatch):
 def test_look_narrowed_to_nothing_is_not_an_unreadable_window(monkeypatch):
     # `empty` sends the run off to drive by pictures and the mouse, which a
     # window that reads perfectly well must not do.
-    channel = desktop.RehearsalChannel()
-    monkeypatch.setattr(channel, "_hwnd", lambda _target: 1)
-    monkeypatch.setattr(channel, "_read_resumed", lambda _hwnd: [listed(1, "Inbox")])
-    monkeypatch.setattr(desktop.win32gui, "GetWindowText", lambda _hwnd: "Hydra")
-    result = channel.describe(Target(1, "Hydra"), "flag")
+    result = looking(monkeypatch, [listed(1, "Inbox")], "flag")
     assert result.empty is False
     assert "None of the 1 things that can be acted on mention 'flag'" in result.text
+
+
+def test_look_narrows_before_its_limit(monkeypatch):
+    # A control past the limit of a whole reading is still found by its words.
+    items = [listed(n, f"Row {n}") for n in range(1, 10)]
+    text = reading(monkeypatch, items, "row 9", limit=2)
+    assert "9: button 'Row 9'" in text
+    assert "1 of the 9 things" in text
+    assert "THERE ARE MORE" not in text
+
+
+def test_a_look_that_is_cut_says_there_is_more(monkeypatch):
+    items = [listed(n, f"Row {n}") for n in range(1, 10)]
+    text = reading(monkeypatch, items, limit=2)
+    assert "2 things that can be acted on, by number. THERE ARE MORE" in text
+    assert "Row 3" not in text
 
 
 def test_look_without_words_says_nothing_about_narrowing(monkeypatch):

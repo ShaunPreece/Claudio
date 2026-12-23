@@ -373,6 +373,30 @@ def test_sign_in_opens_the_page_and_says_so_once_the_server_connects(
                             "claude-for-nonprofits plugin")
 
 
+def test_a_failed_report_is_said_once_and_asked_for_again(dialog, monkeypatch):
+    monkeypatch.setattr(dialog, "IsActive", lambda: False)
+    dialog._signing, dialog._signing_until = NOTION, float("inf")
+    for _ in range(2):
+        dialog._stop_polling()
+        dialog._ask_status()
+        dialog.asked.settle("status", error="No answer.")
+        # Asked again, or a finished sign-in would never be said.
+        assert dialog._poll is not None
+    # Held while the browser is in front.
+    assert dialog._held == "Could not get the servers. No answer."
+    dialog._held = ""
+    dialog._ask_status()
+    dialog.asked.settle("status", error="No answer.")
+    assert dialog._held == ""
+
+
+def test_a_sign_in_given_up_on_stops_the_asking(dialog, monkeypatch):
+    dialog._signing, dialog._signing_until = NOTION, 0.0
+    dialog._stop_polling()
+    dialog._status_failed("No answer.")
+    assert dialog._signing is None
+
+
 def test_with_no_browser_the_sign_in_address_goes_on_the_clipboard(
         dialog, monkeypatch):
     said, copied = [], []
@@ -407,7 +431,11 @@ def test_a_refused_sign_in_says_where_to_go_instead(dialog, monkeypatch):
     ("claude.ai Gmail", "", "connected", "remove", "removed at claude.ai"),
     ("plugin:pack:granola", "", "connected", "remove", "comes with a plugin"),
     ("notion", "user", "needs-auth", "toggle", "Press Sign in"),
-    ("notion", "user", "pending", "reconnect", "Only a connected or failed"),
+    ("notion", "user", "pending", "reconnect",
+     "notion is connecting. Only a connected or failed"),
+    ("notion", "user", "disabled", "reconnect", "notion is off."),
+    ("notion", "user", "needs-auth", "reconnect",
+     "notion needs signing in."),
 ])
 def test_each_refusal_says_what_to_do_instead(name, scope, status, action,
                                               said):

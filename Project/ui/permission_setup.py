@@ -426,7 +426,9 @@ class PermissionSetup:
         finally:
             wait.stop_watching()
             wait.Destroy()
-        if given:
+        # Skip can be pressed after the switch was turned on, in the seconds
+        # before the wait sees it and closes itself.
+        if given or _granted(step) is True:
             _log(f"{step.key}: seen granted")
             self._given(step)
             self._news = f"{step.title} is on."
@@ -449,11 +451,7 @@ class PermissionSetup:
     def _asked(self, step, dialog):
         """The request has been made. Where the system says, the answer is
         recorded; where it will not, Continue is taken as agreeing."""
-        try:
-            given = step.granted()
-        except Exception as exc:  # noqa: BLE001 - logged; counted as not given
-            log(f"permissions: {step.key} not read: {exc!r}", name="setup")
-            given = False
+        given = _granted(step)
         _log(f"{step.key}: {_state(step)} after asking")
         if given is False:
             self._answers.later.append(step.later)
@@ -461,6 +459,15 @@ class PermissionSetup:
             self._given(step)
         if dialog:
             dialog.EndModal(wx.ID_OK)
+
+
+def _granted(step):
+    """The step's `granted()`, or False when it cannot be read."""
+    try:
+        return step.granted()
+    except Exception as exc:  # noqa: BLE001 - logged; counted as not given
+        log(f"permissions: {step.key} not read: {exc!r}", name="setup")
+        return False
 
 
 def close_settings_if_opened(answers):

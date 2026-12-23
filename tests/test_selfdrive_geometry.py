@@ -13,7 +13,14 @@
 
 import pytest
 
-from helpers import FakeAutomation, ToolRun, UiaElement, UiaTree, call_tool
+from helpers import (
+    FakeAutomation,
+    ToolRun,
+    UiaElement,
+    UiaTree,
+    call_tool,
+    control_list,
+)
 from selfdrive.channel import ActionResult, ChannelError, Target
 from win.selfdrive import capture, desktop, native, uia
 
@@ -74,17 +81,15 @@ def channel(monkeypatch):
 def test_see_outlines_placed_controls_and_renumbers(channel, monkeypatch):
     grabbed = {}
     monkeypatch.setattr(desktop, "in_front", lambda _hwnd: True)
-    monkeypatch.setattr(uia, "boxes", lambda _hwnd, hit_test: [
-        (1, (BUTTON, "Save"), (10, 10, 50, 40), False),
-        (2, (BUTTON, ""), None, False),
-        (3, (EDIT, ""), (0, 100, 300, 130), False),
+    monkeypatch.setattr(uia, "boxes", lambda _hwnd, hit_test: control_list(
+        uia.Found(1, "Save", BUTTON, True, box=(10, 10, 50, 40)),
+        uia.Found(2, "", BUTTON, True),
+        uia.Found(3, "", EDIT, True, box=(0, 100, 300, 130)),
         # Covered by a dialog: numbered, but not outlined.
-        (4, (BUTTON, "Delete"), None, True),
-    ])
+        uia.Found(4, "Delete", BUTTON, True, covered=True),
+    ))
     monkeypatch.setattr(desktop.capture, "grab",
-                        lambda hwnd, grid, marks, hidden, renumbered: grabbed.update(
-                            hwnd=hwnd, grid=grid, marks=marks, hidden=hidden,
-                            renumbered=renumbered))
+                        lambda hwnd, **asked: grabbed.update(asked))
     channel._numbered[7] = {1: (BUTTON, "Old")}
     channel.see(Target(7, "App"))
     assert grabbed["marks"] == [(1, (10, 10, 50, 40)), (3, (0, 100, 300, 130))]
@@ -93,6 +98,21 @@ def test_see_outlines_placed_controls_and_renumbers(channel, monkeypatch):
     assert grabbed["renumbered"] is True
     assert channel._numbered[7] == {1: (BUTTON, "Save"), 2: (BUTTON, ""),
                                     3: (EDIT, ""), 4: (BUTTON, "Delete")}
+
+
+def test_a_shorter_reading_of_the_same_window_is_not_a_renumbering():
+    found = control_list(uia.Found(1, "Save", BUTTON, True))
+    assert not found.renumbers(None)
+    assert not found.renumbers({1: (BUTTON, "Save"), 2: (BUTTON, "Delete")})
+    assert found.renumbers({1: (BUTTON, "Delete")})
+
+
+def test_the_legend_says_when_some_controls_were_not_looked_at():
+    def legend(cut):
+        return capture.Shot(b"", 100, 100, 1.0, capture._grid_for(100, 100),
+                            capture.SCREEN, marked=3, cut=cut).legend("Hydra")
+    assert "more controls than one picture outlines" in legend(True)
+    assert "more controls" not in legend(False)
 
 
 def test_hidden_controls_are_counted_in_the_legend():
@@ -105,10 +125,9 @@ def test_a_picture_to_describe_is_not_outlined(channel, monkeypatch):
     grabbed = {}
     monkeypatch.setattr(uia, "boxes", lambda _hwnd, **_kw: pytest.fail("walked"))
     monkeypatch.setattr(desktop.capture, "grab",
-                        lambda hwnd, grid, marks, hidden, renumbered: grabbed.update(
-                            marks=marks))
+                        lambda hwnd, **asked: grabbed.update(asked))
     channel.see(Target(7, "App"), grid=False)
-    assert grabbed["marks"] == ()
+    assert not grabbed["marks"]
 
 
 def test_an_unreadable_tree_still_gives_a_picture(channel, monkeypatch):
@@ -117,11 +136,10 @@ def test_an_unreadable_tree_still_gives_a_picture(channel, monkeypatch):
     grabbed = {}
     monkeypatch.setattr(uia, "boxes", broken)
     monkeypatch.setattr(desktop.capture, "grab",
-                        lambda hwnd, grid, marks, hidden, renumbered: grabbed.update(
-                            marks=marks))
+                        lambda hwnd, **asked: grabbed.update(asked))
     channel._numbered[7] = {1: (BUTTON, "Save")}
     channel.see(Target(7, "App"))
-    assert grabbed["marks"] == ()
+    assert not grabbed["marks"]
     assert channel._numbered[7] == {1: (BUTTON, "Save")}
 
 

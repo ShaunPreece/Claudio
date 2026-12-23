@@ -6,8 +6,10 @@ or the user's own input goes into the target, the rest were planned on a window
 that is not there any more and must not run.
 """
 
+import pytest
+
 from helpers import FakeGate, QuietChannel, bare_run
-from selfdrive import choices as hk
+from selfdrive import choices
 from selfdrive.channel import MOVED, ActionResult, ChannelError, Target
 from selfdrive.run import DONE, REFUSED
 
@@ -36,7 +38,7 @@ class Window:
         pass
 
 
-def _run(answer=hk.CONTINUE):
+def _run(answer=choices.CONTINUE):
     run = bare_run(Channel(), gate=FakeGate(answer))
     run._window = Window()
     return run
@@ -75,9 +77,9 @@ def test_the_first_reason_is_kept():
 
 
 def test_a_skipped_step_holds_back_the_rest():
-    run = _run(hk.SKIP)
+    run = _run(choices.SKIP)
     run.act("press Delete", run._channel.press("delete"))
-    run._gate.answer = hk.CONTINUE
+    run._gate.answer = choices.CONTINUE
     out = run.act("press Control Z", run._channel.press("ctrl+z"))
     assert "skipped" in out["detail"]
     assert run._channel.performed == []
@@ -134,13 +136,24 @@ def test_steps_that_work_carry_on():
     assert run._channel.performed == ["delete", "tab"]
 
 
-def test_a_window_is_not_brought_forward_after_a_pause_in_its_announcement():
+def pause(run):
+    """The user's own input pausing the run, already let go again."""
+    run._gate.pauses += 1
+    run._mark_stale("the user used their own keyboard or mouse")
+    return False
+
+
+@pytest.mark.parametrize("already", [None, "the step before this was refused"])
+def test_a_window_is_not_brought_forward_after_a_pause_in_its_announcement(
+        already):
+    """Even with a plan that was out of date before the pause, which bringing
+    a window forward is allowed on."""
     run = bare_run(QuietChannel(), gate=FakeGate())
+    run._stale = already
     run._channel.is_front = lambda _target: False
     focused = []
     run._channel.focus = focused.append
-    run._narrator.announce = lambda *_a, **_kw: run._mark_stale(
-        "the user used their own keyboard or mouse")
+    run._narrator.announce = lambda *_a, **_kw: pause(run)
     out = run.open_target(Target(7, "Notepad"), "bring Notepad forward")
     assert out["outcome"] == "refused" and focused == []
 
@@ -149,8 +162,7 @@ def test_a_free_step_is_not_performed_after_a_pause_in_its_announcement():
     run = bare_run(QuietChannel(), gate=FakeGate())
     run.target = Target(7, "Notepad")
     run._channel.is_front = lambda _target: True
-    run._gate.announce_step = lambda _d: run._mark_stale(
-        "the user used their own keyboard or mouse")
+    run._gate.announce_step = lambda _d: pause(run)
     performed = []
     out = run.do("press Tab", lambda: performed.append(True), guard=False)
     assert out["outcome"] == "refused" and performed == []

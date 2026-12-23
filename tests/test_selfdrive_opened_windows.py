@@ -3,6 +3,8 @@ and moves sliders, as the Mac's does (`win.selfdrive.native`, `uia`)."""
 
 from types import SimpleNamespace
 
+import pytest
+
 from selfdrive.channel import MOVED, NO_EVIDENCE, ActionResult, Target
 from win.selfdrive import native, uia
 
@@ -57,6 +59,59 @@ def test_a_closed_target_with_no_window_of_its_app_is_only_reported(
     result = native._closed(7, "pressed Cancel", pid=100)
     assert result.opened is None
     assert result.detail == "pressed Cancel, and the window closed."
+
+
+@pytest.mark.parametrize("change", [
+    lambda result: result.noted("A note."),
+    lambda result: native._noting_held(result, ("Shift",)),
+])
+def test_a_note_keeps_the_window_that_opened(change):
+    opened = Target(9, "Untitled")
+    result = change(ActionResult(True, MOVED, "pressed it", action="pressed",
+                                 warning="Careful.", opened=opened))
+    assert result.opened is opened
+    assert result.detail.startswith("pressed it. ")
+    assert result.action.startswith("pressed. ")
+    assert result.warning.startswith("Careful.")
+
+
+def test_opening_a_window_keeps_what_the_user_must_hear(monkeypatch):
+    _opened(monkeypatch, front=9, app_windows={7, 9})
+    pressed = ActionResult(None, NO_EVIDENCE, "pressed ctrl+n.",
+                           warning="Shift was held down.")
+    result = native._with_opened(pressed, 7, 100, before={7})
+    assert result.warning == "Shift was held down."
+
+
+def test_typing_that_closes_the_target_moves_to_the_window_in_its_place(
+        monkeypatch):
+    """The process is the target's own, not an earlier step's."""
+    _opened(monkeypatch, front=9, app_windows={9})
+    gone = []
+    monkeypatch.setattr(native.win32gui, "IsWindow", lambda _hwnd: not gone)
+    monkeypatch.setattr(native.win32gui, "GetWindowText", lambda _h: "Main")
+    monkeypatch.setattr(native, "_pid_of", lambda _hwnd: 100)
+    monkeypatch.setattr(native, "_clear_modifiers", lambda: ())
+    monkeypatch.setattr(native, "_witness", lambda _hwnd: None)
+    monkeypatch.setattr(native, "_drain", lambda _hwnd: None)
+    monkeypatch.setattr(native, "_type_paced", gone.append)
+    monkeypatch.setattr(native, "_FOCUS_SETTLE", 0)
+    here = uia.Focus((1,), "Code", "edit", "", None)
+    monkeypatch.setattr(native.uia, "focus_in", lambda **_kwargs: here)
+    channel = native.NativeChannel()
+    monkeypatch.setattr(channel, "_require_focus", lambda _target: 7)
+    assert channel.type_text(Target(7, "Sign in"), "1234").opened.key == "9"
+
+
+@pytest.mark.parametrize("swapped, asked, sent", [
+    (0, "left", "left"), (1, "left", "right"), (1, "right", "left"),
+    (1, "middle", "middle"),
+])
+def test_a_switched_primary_button_is_allowed_for(monkeypatch, swapped, asked,
+                                                  sent):
+    monkeypatch.setattr(native.win32api, "GetSystemMetrics",
+                        lambda _which: swapped)
+    assert native._button_flags(asked) == native._BUTTONS[sent]
 
 
 # ---- sliders ------------------------------------------------------------------

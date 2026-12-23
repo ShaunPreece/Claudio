@@ -192,6 +192,45 @@ def test_a_step_waits_while_the_user_talks():
     assert held.wait(1)
 
 
+def _cut_short(gate, narrator, by):
+    """Announce a step whose line `by` cuts short, let it go, and return what
+    was said and whether the step was heard out."""
+    said, outcome = [], []
+
+    def announce(text, **_kwargs):
+        said.append(text)
+        if len(said) == 1:
+            by()
+
+    narrator.announce = announce
+    step = threading.Thread(
+        target=lambda: outcome.append(gate.announce_step("press Tab")),
+        daemon=True)
+    step.start()
+    return said, outcome, step
+
+
+def test_a_line_the_users_talking_cut_short_is_said_again():
+    _run, gate, narrator, _window, _boxes = wired(choices.UNATTENDED)
+    said, outcome, step = _cut_short(gate, narrator, gate.user_speaking)
+    assert settle(lambda: said)
+    gate.user_spoke()
+    step.join(2)
+    assert len(said) == 2 and outcome == [True]
+
+
+def test_a_line_a_pause_cut_short_is_not_said_again():
+    """The step is refused after the pause, so its line would promise what
+    is not done."""
+    _run, gate, narrator, _window, _boxes = wired(choices.UNATTENDED)
+    said, outcome, step = _cut_short(gate, narrator,
+                                     lambda: gate.pause("keyboard"))
+    assert settle(gate.paused)
+    gate.resume()
+    step.join(2)
+    assert len(said) == 1 and outcome == [False]
+
+
 def test_speech_that_comes_to_nothing_lets_the_step_go(monkeypatch):
     run, gate, _narrator, _window, _boxes = wired(choices.SUPERVISED)
     monkeypatch.setattr(runs.Run, "RECOGNITION_GRACE_S", 0.1)

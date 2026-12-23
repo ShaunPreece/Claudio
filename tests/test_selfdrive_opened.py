@@ -5,26 +5,9 @@ acting."""
 
 import pytest
 
-from helpers import QuietChannel, bare_run
-from selfdrive import choices, system
+from helpers import FakeGate, QuietChannel, bare_run
+from selfdrive import system
 from selfdrive.channel import MOVED, ActionResult
-
-
-class Gate:
-    def __init__(self, log):
-        self.log = log
-
-    def ask(self, description, always=False):
-        return choices.CONTINUE
-
-    def hold(self, description=None):
-        pass
-
-    def announce_step(self, description):
-        pass
-
-    def aborted(self):
-        return False
 
 
 @pytest.fixture
@@ -48,7 +31,7 @@ def _tab(run, log):
 
 
 def test_the_first_action_after_an_open_does_not_wait_and_the_next_does(log):
-    run = bare_run(QuietChannel(), gate=Gate(log), reader=object())
+    run = bare_run(QuietChannel(), gate=FakeGate(), reader=object())
     run.opened()
     _tab(run, log)
     _tab(run, log)

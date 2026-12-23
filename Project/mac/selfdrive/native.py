@@ -32,6 +32,8 @@ from applog import log as _log
 from mac import main_thread
 from mac.speech_channels import voiceover_on
 from selfdrive.channel import (
+    INTERRUPTED,
+    LEFT_FRONT,
     LOST_FOCUS,
     MOST_PRESSES,
     MOVED,
@@ -71,6 +73,10 @@ _FOCUS_POLL = 0.03
 # sending the next anyway, and the gap used when the field cannot be read.
 _KEY_ARRIVAL = 1.0
 _KEY_GAP = 0.02
+# The gap between the presses of a repeated key where focus cannot be read:
+# long enough for a press that closes the window to have done so before the
+# next one is sent. Picked, not measured.
+_UNREAD_PRESS_GAP = 0.15
 # Text longer than this is pasted rather than typed.
 _PASTE_OVER = 30
 # How long a paste is given to show before the user's clipboard goes back.
@@ -98,6 +104,9 @@ _OWN_STATE = ("AXValue", "AXSelected", "AXExpanded", "AXDisclosing")
 # Actions that press, best first. A row offers none of them and is chosen
 # by selecting it (System Settings' sidebar).
 _PRESSES = ("AXPress", "AXConfirm", "AXPick", "AXOpen")
+# Roles AXConfirm is Return to rather than a press. In a dialog it can work
+# the default button.
+_FIELDS = {"AXTextField", "AXTextArea"}
 
 
 def _actions(element):
@@ -523,6 +532,9 @@ class NativeChannel(DesktopChannel):
         if ax.read(element, "AXEnabled") is False:
             raise ChannelError(f"Nothing was done: {naming} is unavailable.")
         offered = _actions(element)
+        is_field = ax.read(element, "AXRole") in _FIELDS
+        if is_field:
+            offered.discard("AXConfirm")
         press = next((name for name in _PRESSES if name in offered), None)
         numbered = self.numbered(target, index)
         if numbered and numbered[0] == ax.OPTION:
@@ -530,6 +542,7 @@ class NativeChannel(DesktopChannel):
             # it refuses: an option is chosen, never pressed. Its own role
             # would name it "text field", so it is named as the reading did.
             press = None
+            is_field = False
             naming = f"option '{numbered[1]}'" if numbered[1] else "option"
         before = self._witness(window)
         state_before = _own_state(element)
@@ -540,6 +553,8 @@ class NativeChannel(DesktopChannel):
         if press is not None:
             what = f"pressed {naming}"
             err = ax.ax.AXUIElementPerformAction(element, press)
+        elif is_field and _settable(element, "AXFocused"):
+            return self._focus_in(element, naming)
         elif _settable(element, "AXSelected"):
             what = f"chose {naming}"
             err = ax.ax.AXUIElementSetAttributeValue(element, "AXSelected",
@@ -895,6 +910,19 @@ class NativeChannel(DesktopChannel):
             f"Quick Nav may have taken the key.",
             action=f"{what}. Focus stayed on {after.describe()}")
 
+    def _left_front(self, window, front):
+        """Whether the target has closed, or the window in front is no longer
+        the one `front` (`_front`'s answer) was. Its own dialog counts, where
+        `is_front` would call that the target: the next press of a repeated
+        key would act on it. A menu the app has open does not, during which
+        macOS names no focused window."""
+        pid, app, focused = self._front()
+        if pid != front[0] or not ax.alive(window.element):
+            return True
+        if focused is None:
+            return not ax.menu_open(app)
+        return focused != front[2]
+
     def send_key(self, target, key, times=1, stop_on=None):
         window = self._require_front(target)
         character = keyboard.typed_character(key)
@@ -918,16 +946,26 @@ class NativeChannel(DesktopChannel):
             else:
                 keyboard.press(mods, vk)
 
+        front = self._front() if times > 1 else None
         focus = focus_before
         pressed = 0
-        reached = stuck = lost = False
+        reached = stuck = lost = left = interrupted = False
         while pressed < times:
             press()
             pressed += 1
             if focus is None:
-                time.sleep(_KEY_GAP)
+                time.sleep(_UNREAD_PRESS_GAP)
+                after = None
+            else:
+                after = self._settled_focus(window.app, focus)
+            if pressed < times:
+                interrupted = self.interrupted()
+                left = self._left_front(window, front)
+                if interrupted or left:
+                    focus = after
+                    break
+            if focus is None:
                 continue
-            after = self._settled_focus(window.app, focus)
             if after is None:
                 focus = None
                 if wanted:
@@ -947,16 +985,24 @@ class NativeChannel(DesktopChannel):
         what = (f"pressed {key}" if pressed == 1 and times == 1 else
                 f"pressed {key} {pressed} "
                 f"{'time' if pressed == 1 else 'times'}")
+        if interrupted:
+            # Not judged by focus, which the pause dialog now has.
+            return _noting_held(
+                ActionResult(None, NO_EVIDENCE, what,
+                             action=what).noted(INTERRUPTED), held)
         result = self._key_verdict(window, before, focus_before, what,
                                    after=focus)
-        note = ""
-        if lost:
-            note = LOST_FOCUS
+        if left:
+            result = result.noted(LEFT_FRONT)
+        elif lost:
+            result = result.noted(LOST_FOCUS)
         elif wanted and not reached:
-            note = f" Focus never reached anything called '{stop_on}'."
+            result = result.noted(
+                f"Focus never reached anything called '{stop_on}'.")
         if stuck:
-            note += " The last press did not move focus, so it stopped there."
-        return _noting_held(_noted(result, note), held)
+            result = result.noted(
+                "The last press did not move focus, so it stopped there.")
+        return _noting_held(result, held)
 
     def type_text(self, target, text):
         window = self._require_front(target)
@@ -991,14 +1037,11 @@ class NativeChannel(DesktopChannel):
             self._key_verdict(window, before, focus_before, what), held)
         if restored:
             return result
-        return ActionResult(
-            result.landed, result.evidence,
-            result.detail + " Something else was copied while the text was "
-            "on the clipboard, so the user's own clipboard was not put back.",
-            action=result.action,
-            warning="Something was copied while Self Drive was pasting, so "
-                    "what you had copied before was not put back.",
-            opened=result.opened)
+        return result.noted(
+            "Something else was copied while the text was on the clipboard, "
+            "so the user's own clipboard was not put back.",
+            "Something was copied while Self Drive was pasting, so what you "
+            "had copied before was not put back.")
 
     @staticmethod
     def _insert(text, app):
@@ -1269,19 +1312,11 @@ def _extra_miss(label, why):
         f"menu bar themselves")
 
 
-def _noted(result, note):
-    if not note:
-        return result
-    return ActionResult(result.landed, result.evidence, result.detail + note,
-                        action=result.action, warning=result.warning,
-                        opened=result.opened)
-
-
 def _noting_held(result, held):
     """Say which of the user's modifiers were still down as the step was
     sent: an app that asks the system sees them with the drive's input."""
     if not held:
         return result
     _log(f"sent with {', '.join(held)} still held by the user")
-    return _noted(result, f" The user was holding {' and '.join(held)} "
-                          f"as it was sent, which may have changed it.")
+    return result.noted(f"The user was holding {' and '.join(held)} as it "
+                        f"was sent, which may have changed it.")

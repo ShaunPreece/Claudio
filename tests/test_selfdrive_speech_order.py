@@ -14,10 +14,9 @@ import pytest
 
 from helpers import settle
 from selfdrive import channel as channels
-from selfdrive import choices as hk
+from selfdrive import choices, system
 from selfdrive import narrator as narration
 from selfdrive import run as runs
-from selfdrive import system
 from selfdrive.gate import Gate
 
 
@@ -75,10 +74,10 @@ def speaker(channel):
 @pytest.fixture
 def run(speaker):
     made = runs.Run(speaker, system.RehearsalChannel(), "a timing check",
-                    mode=hk.SUPERVISED)
+                    mode=choices.SUPERVISED)
     # A gate with no dialog behind it: `do` only needs hold(), which is pure
     # state.
-    made._gate = Gate(speaker, mode=hk.SUPERVISED)
+    made._gate = Gate(speaker, mode=choices.SUPERVISED)
     return made
 
 
@@ -151,8 +150,8 @@ def test_nothing_acts_until_the_whole_opening_is_heard(
 @pytest.fixture
 def unattended(speaker):
     made = runs.Run(speaker, system.RehearsalChannel(), "a timing check",
-                    mode=hk.UNATTENDED)
-    made._gate = Gate(speaker, mode=hk.UNATTENDED)
+                    mode=choices.UNATTENDED)
+    made._gate = Gate(speaker, mode=choices.UNATTENDED)
     return made
 
 

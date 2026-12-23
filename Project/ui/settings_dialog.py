@@ -732,7 +732,8 @@ class SettingsDialog(ThemedDialog):
         sizer.Add(combo_box, 0, wx.EXPAND | wx.ALL, 8)
         press_label = wx.StaticText(page, label=press)
         sizer.Add(press_label, 0, wx.LEFT | wx.RIGHT | wx.TOP, 8)
-        press_choice = Choice(page, choices=list(voice_keys.KEY_NAMES))
+        press_choice = Choice(page, choices=[
+            voice_keys.key_label(name) for name in voice_keys.KEY_NAMES])
         chosen = key.key or role.default.key or voice_keys.DEFAULT_COMBINATION[1]
         press_choice.SetSelection(voice_keys.KEY_NAMES.index(chosen))
         sizer.Add(press_choice, 0, wx.ALL, 8)
@@ -1093,14 +1094,16 @@ class SettingsDialog(ThemedDialog):
 
     def _voice_key_problem(self, voice_key, role=voice_keys.VOICE):
         """Why the chosen combination cannot be used, checked before anything
-        is saved. While the listener is running, the saved key is held by the
-        background Claudio, so asking the system about it would report Claudio
-        itself as the other program."""
+        is saved. While the listener is running, the background Claudio holds
+        both saved keys, so asking the system about either would report
+        Claudio itself as the other program. Either, since swapping the two
+        gives each key the other's."""
         if not (self.voice_input_check.GetValue()
                 or self.assistant_check.GetValue()):
             return ""
-        saved = self.voice_key if role is voice_keys.VOICE else self.lock_key
-        if (self.voice_input or self.assistant_on) and voice_key == saved:
+        if ((self.voice_input or self.assistant_on)
+                and any(voice_key.same_as(saved)
+                        for saved in (self.voice_key, self.lock_key))):
             return voice_key.problem()
         return voice_trigger.why_unavailable(voice_key, role)
 

@@ -73,6 +73,43 @@ Renamed to its version when that version is built.
 - Fixed: Self Drive stops pressing a key when it can no longer tell where
   focus is and was looking for a particular control. It used to carry on
   pressing without looking.
+- Fixed: if Claude stops by itself, Claudio now says so at once and tells you
+  how to carry on with the conversation. You used to find out only when your
+  next message failed.
+- Fixed: one message from Claude Code that Claudio cannot read no longer loses
+  the rest of the reply or leaves Claudio saying it is working. Claudio says
+  that something may be missing, and carries on.
+- Fixed: a mode, model or effort you choose in the first moments of a
+  conversation is now used. It used to be refused, or shown as chosen while
+  Claude went on with the old one.
+- Fixed: when Claude Code refuses a model, the Model menu goes back to the one
+  in use.
+- Changed: Continue last conversation and Resume a conversation ask first while
+  Claude is still working, because they stop its reply.
+- Fixed: after you start or open another conversation, nothing from the one
+  before is spoken or written in it.
+- Fixed: Self Drive stops repeating a key as soon as the window it was working
+  in closes or another comes in front. It used to go on pressing, so the rest
+  could land in another app. Pausing or stopping the drive now also works part
+  way through the repeats.
+- Fixed: Self Drive clicks the right button when Windows is set to swap the
+  left and right mouse buttons.
+- Fixed: Self Drive can read a long document. It used to miss all the text of
+  one over about 6,000 characters. It also no longer leaves out repeated
+  values next to each other, such as two zeros in a table row, and it can
+  reach every control in a window that has more than 300.
+- Fixed: a step you pause while Self Drive announces it is no longer announced
+  again and then not done.
+- Fixed: cancelling a Claudio update as its download ends now always cancels
+  it. Pressing F12 again straight after could still let it install.
+- Fixed: F12 while Claudio is already checking for an update now tells you the
+  result, and an update you answer Later to is not offered again in the same
+  session.
+- Fixed: the MCP servers window carries on checking a server that is
+  connecting after one check fails, so it still tells you when a sign-in is
+  finished.
+- Fixed: you can swap the voice key and the listen lock key in App settings.
+  Claudio used to say that another program was using them.
 
 ## Mac, not yet released
 

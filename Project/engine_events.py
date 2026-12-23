@@ -154,6 +154,17 @@ class PermissionModeRefused:
 
 
 @dataclass(frozen=True, slots=True)
+class ModelRefused:
+    """The CLI would not take `model`. `now` is the model chosen instead of
+    it: with `replaced`, a later choice, which stands; without, the one the
+    CLI was already on. Either can be None, the user's default."""
+    model: str | None
+    now: str | None
+    replaced: bool
+    reason: str
+
+
+@dataclass(frozen=True, slots=True)
 class RateLimit:
     """The raw `rate_limit_info`, since the per-window figures exist only in
     the raw dict (`plan_usage`)."""
@@ -181,6 +192,13 @@ class Error:
 
 
 @dataclass(frozen=True, slots=True)
+class Stopped:
+    """The CLI went away without being asked to, so nothing more can be sent.
+    `reason` is the SDK's account, "" when the CLI just ended."""
+    reason: str
+
+
+@dataclass(frozen=True, slots=True)
 class StartupTimeout:
     """The CLI did not answer initialize, and running without the user's
     own configuration might cure it."""
@@ -197,7 +215,8 @@ EngineEvent = (
     Ready | Status | Models | Commands | ModelResolved | Busy | AssistantText
     | CommandOutput | TextDelta | TextBlockEnd | Thinking | ToolUse
     | ToolResult | System | Task | Prompt | RemotePrompt | PermissionMode
-    | PermissionModeRefused | RateLimit | TurnResult | Error | StartupTimeout
+    | PermissionModeRefused | ModelRefused | RateLimit | TurnResult | Error
+    | Stopped | StartupTimeout
     | CliShimBlocked
 )
 

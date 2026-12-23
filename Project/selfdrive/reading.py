@@ -18,6 +18,19 @@ _ID_LIMIT = 60
 # probably the tool wanted: a window with a list in it runs to hundreds.
 LONG_READING = 30
 
+# The most controls one reading lists, and the most it reads in full looking
+# for those that mention given words: each control is a dozen questions to
+# the app.
+MOST_LISTED = 300
+_MOST_SEARCHED = 2000
+
+# Room for less than this much of a line that does not fit is not worth
+# giving: the line is left for a reading narrowed to it.
+_LEAST_PART = 200
+
+# Ends a reading that left something out.
+CUT_SHORT = "(Cut short, with more to come.)"
+
 # Why a `within` narrowed nothing. Said rather than refused, and the reading
 # goes on to list the whole window.
 NO_PART = {
@@ -45,6 +58,51 @@ def same_control(expect, kind, name):
     return bool(short) and long.startswith((short + ", ", short + " ("))
 
 
+def shortened(text, limit, words=None):
+    """`text` in at most `limit` characters, "..." marking each end that was
+    cut. The part kept holds the first of `words`, when they are given and
+    are in it: a reading narrowed to them has to show them."""
+    if len(text) <= limit:
+        return text
+    start = 0
+    words = words or ""
+    at = text.casefold().find(words.casefold())
+    if at >= 0 and at + len(words) > limit:
+        start = min(max(at - limit // 4, 0), len(text) - limit)
+    end = start + limit
+    return (("..." if start else "") + text[start:end]
+            + ("..." if end < len(text) else ""))
+
+
+class WindowText:
+    """The words in a window, as lines in reading order, gathered as a
+    system's tree reader walks it. `cut` is True when some were left out for
+    want of room."""
+
+    def __init__(self, limit, containing=None):
+        self.lines = []
+        self.cut = False
+        # Characters still to be had.
+        self.room = limit
+        self._containing = containing.casefold() if containing else None
+
+    def add(self, line):
+        """Keep `line`, or as much of it as there is room for, unless it has
+        none of the words wanted. Returns False once there is no room for
+        another."""
+        if self._containing and self._containing not in line.casefold():
+            return True
+        if len(line) <= self.room:
+            self.lines.append(line)
+            self.room -= len(line) + 1
+            return True
+        self.cut = True
+        if self.room >= _LEAST_PART or not self.lines:
+            self.lines.append(shortened(line, self.room, self._containing))
+        self.room = 0
+        return False
+
+
 def useful_id(automation_id, name):
     """Whether an automation id is worth a place in a reading. A Win32 dialog
     gives every control its numeric resource id, which is no handle at all."""
@@ -70,7 +128,7 @@ class Control:
     def __init__(self, index, name, control, role, enabled, offscreen=False,
                  shortcut="", access_key="", help_text="", automation_id="",
                  focused=False, caret_line=None, box=None, state="",
-                 identity=None, popup=False):
+                 identity=None, popup=False, covered=False):
         self.index = index
         self.name = name
         self.control = control
@@ -93,6 +151,9 @@ class Control:
         self.identity = identity
         # In an open popup menu rather than the window itself.
         self.popup = popup
+        # Under something else on screen, such as a dialog, so not to be
+        # outlined in a picture. Known only where the reading asked.
+        self.covered = covered
 
     @property
     def signature(self):
@@ -158,6 +219,64 @@ class Scope:
         return identity is not None and identity in self.ids
 
 
+class Controls(list):
+    """The controls a reading lists, gathered as a system's tree reader walks
+    the window: each is given its number (`number`), and those worth reading
+    in full are read and passed to `add`.
+
+    NARROWED BEFORE THE LIMIT, so `scope` and `containing` reach a control
+    however far down a long window it is. EVERY CONTROL IS STILL NUMBERED,
+    listed or not (`signatures`): the numbers are what `activate` and `see`
+    work from, so a narrowed reading that renumbered from one would make a
+    number mean something different each time.
+
+    AN OPEN POPUP MENU HAS A LIMIT OF ITS OWN. Its controls are numbered
+    last, and while it is open they are the ones that can be acted on.
+
+    `cut` is True when controls that belong in the reading were left out."""
+
+    def __init__(self, scope=None, containing=None, limit=MOST_LISTED):
+        super().__init__()
+        self.scope = scope
+        self.containing = containing
+        self.signatures = {}
+        # The numbers of the controls in an open popup menu.
+        self.menu = []
+        self.cut = False
+        self._limit = limit
+        # How many are listed, and read in full, by whether in a popup.
+        self._listed = {False: 0, True: 0}
+        self._read = {False: 0, True: 0}
+
+    def number(self, control, name, identity=None, popup=False):
+        """Give the walk's next control its number. Returns the number when
+        the control is to be read in full, else None."""
+        index = len(self.signatures) + 1
+        self.signatures[index] = (control, name)
+        if popup:
+            self.menu.append(index)
+        if self.scope is not None and not self.scope.holds(identity):
+            return None
+        if (self._listed[popup] >= self._limit
+                or self._read[popup] >= _MOST_SEARCHED):
+            self.cut = True
+            return None
+        self._read[popup] += 1
+        return index
+
+    def add(self, control):
+        """List a control read in full, if it mentions the words wanted."""
+        if self.containing is None or control.mentions(self.containing):
+            self.append(control)
+            self._listed[control.popup] += 1
+
+    def renumbers(self, last):
+        """Whether a number in `last`, an earlier reading's `signatures`, now
+        names another control."""
+        return any(self.signatures.get(index, signature) != signature
+                   for index, signature in (last or {}).items())
+
+
 def _narrowing(scope, containing):
     """What the controls listed have in common, as the end of "the things
     that can be acted on ..."."""
@@ -177,18 +296,28 @@ def _without(scope, containing):
         if used)
 
 
-def describe(title, found, scope=None, within=None, containing=None,
-             nothing_readable=""):
-    """`Channel.describe`'s reading of a window titled `title` whose numbered
-    controls are `found`.
+def _headline(found, how):
+    """What the list that follows is: how many controls, out of how many."""
+    total = len(found.signatures)
+    if found.cut:
+        # Not "of the total": the walk may have stopped before counting it.
+        what = f"things that can be acted on {how}".rstrip()
+        return (f"{len(found)} {what}, by number. THERE ARE MORE LIKE THESE "
+                f"than one look lists: look again with "
+                f"{'different or longer words in ' if found.containing else ''}"
+                f"containing to reach the rest.")
+    if len(found) < total:
+        return (f"{len(found)} of the {total} things that can be acted "
+                f"on {how}, by number:")
+    return f"{total} things can be acted on, by number:"
 
-    Two narrowings, and they combine: `containing` lists only the controls
-    mentioning given words, `within` only those `scope` holds, the part of
-    the window the system found for it (None when the window has no such
-    part). EVERY CONTROL IS STILL NUMBERED, listed or not: the numbers are
-    what `activate` and `see` work from, so a narrowed reading that
-    renumbered from one would make a number mean something different each
-    time.
+
+def describe(title, found, within=None, nothing_readable=""):
+    """`Channel.describe`'s reading of a window titled `title`, whose
+    controls are `found`, a `Controls` already narrowed: by `containing` to
+    those mentioning given words, by `within` to those `found.scope` holds,
+    the part of the window the system found for it (None when the window has
+    no such part).
 
     A `within` the window has no part for is SAID AND IGNORED, not refused:
     the controls are all still there to list, and a refusal would cost a
@@ -198,7 +327,7 @@ def describe(title, found, scope=None, within=None, containing=None,
     at all, which differs by what makes a window read empty there.
     """
     lines = [f"Window: {title}"]
-    in_menu = [item.index for item in found if item.popup]
+    in_menu = found.menu
     if in_menu:
         # Ahead of the list: while it is open, every key goes to the menu,
         # and a Tab or a letter meant for the window chooses in it.
@@ -209,36 +338,31 @@ def describe(title, found, scope=None, within=None, containing=None,
             f"every key until it closes, "
             f"so activate one of its items, or press Escape to close it, "
             f"before doing anything else.")
-    if not found:
+    if not found.signatures:
         lines.append(nothing_readable)
         return Reading("\n".join(lines), empty=True)
-    if within is not None and scope is None:
+    if within is not None and found.scope is None:
         lines.append(NO_PART[within])
-    shown = [item for item in found
-             if (scope is None or scope.holds(item.identity))
-             and (containing is None or item.mentions(containing))]
-    how = _narrowing(scope, containing)
-    without = _without(scope, containing)
-    if not shown:
+    how = _narrowing(found.scope, found.containing)
+    without = _without(found.scope, found.containing)
+    if not found:
         # Not `empty`: the window reads perfectly well, so this must not
         # send the run off to drive it by pictures and the mouse.
         lines.append(
-            f"None of the {len(found)} things that can be acted on "
-            f"{how}. Look again without {without} to see them all."
+            f"None of the {'first ' if found.cut else ''}"
+            f"{len(found.signatures)} things that can be acted on "
+            f"{how}{', and the window has more' if found.cut else ''}. "
+            f"Look again without {without} to see "
+            f"{'the first of them' if found.cut else 'them all'}."
         )
         return Reading("\n".join(lines), empty=False)
-    if len(shown) < len(found):
-        lines.append(
-            f"{len(shown)} of the {len(found)} things that can be acted "
-            f"on {how}, by number:")
-    else:
-        lines.append(f"{len(found)} things can be acted on, by number:")
-    lines.extend("  " + item.describe() for item in shown)
-    if len(shown) < len(found):
+    lines.append(_headline(found, how))
+    lines.extend("  " + item.describe() for item in found)
+    if without and len(found) < len(found.signatures):
         lines.append(
             "The numbers are the whole window's, so the ones left out "
             f"keep theirs. Look again without {without} to see them.")
-    if len(shown) > LONG_READING:
+    if len(found) > LONG_READING:
         lines.append(
             "That is a long list. For the WORDS on screen rather than "
             "something to press, read with containing is usually the "

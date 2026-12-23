@@ -135,8 +135,10 @@ def install_dirs(native):
 
 
 def manager_owns(path):
-    real = os.path.realpath(path).lower()
-    return "/caskroom/" in real or "/homebrew/" in real
+    """Whether `path` is Homebrew's Claude Code: its cask. Not anything under
+    Homebrew's folder, where a Claude Code installed with npm lives too when
+    Node came from Homebrew."""
+    return "/caskroom/" in os.path.realpath(path).lower()
 
 
 # The login profile each shell reads, Terminal starting a login shell. zsh's
@@ -161,7 +163,10 @@ def add_to_user_path(directory):
     with 2.1.332). This app's own PATH comes from launchd and is repaired by
     `updater.refresh_path` instead. Written once: a profile that already
     names the folder is left alone, and a shell other than zsh or bash is
-    not guessed at."""
+    not guessed at.
+
+    Read and added to as bytes: the shell reads a profile in any encoding,
+    so one that is not UTF-8 is not a broken one."""
     profile = _PROFILES.get(_login_shell())
     if not directory or profile is None:
         return False
@@ -171,22 +176,23 @@ def add_to_user_path(directory):
     if directory == home or directory.startswith(home + os.sep):
         named = "$HOME" + directory[len(home):]
     try:
-        with open(path, encoding="utf-8") as f:
+        with open(path, "rb") as f:
             existing = f.read()
     except FileNotFoundError:
-        existing = ""
+        existing = b""
     except OSError:
         return False
-    if directory in existing or named in existing:
+    if os.fsencode(directory) in existing or os.fsencode(named) in existing:
         return False
     line = f'export PATH="{named}:$PATH"'
     # A blank line after any lines already there, and the last of those
     # ended first.
     lead = ("" if not existing else
-            "\n" if existing.endswith("\n") else "\n\n")
+            "\n" if existing.endswith(b"\n") else "\n\n")
     try:
-        with open(path, "a", encoding="utf-8") as f:
-            f.write(f"{lead}# Claude Code, added by Claudio\n{line}\n")
+        with open(path, "ab") as f:
+            f.write(os.fsencode(
+                f"{lead}# Claude Code, added by Claudio\n{line}\n"))
     except OSError:
         return False
     return True

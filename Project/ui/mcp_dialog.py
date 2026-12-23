@@ -79,6 +79,8 @@ class McpDialog(ThemedDialog):
         # The server being signed in to in the browser, and until when.
         self._signing = None
         self._signing_until = 0.0
+        # Whether the last report asked for failed, which is said once.
+        self._failing = False
         # What was to be said while another window was in front.
         self._held = ""
         # A change waiting on its answer, so a second press cannot cross it.
@@ -146,6 +148,7 @@ class McpDialog(ThemedDialog):
 
     def _apply_report(self, report):
         self._report = report
+        self._failing = False
         current = self.selected()
         on_sign_in = (self._rows.sign_in_index is not None
                       and self.list.GetSelection() == self._rows.sign_in_index)
@@ -212,10 +215,12 @@ class McpDialog(ThemedDialog):
             self._say(why)
         return bool(why)
 
-    def _schedule_poll(self, servers):
+    def _schedule_poll(self, servers, owed=False):
+        """Ask again in a while, if anything in the list has still to settle
+        or the user is `owed` how a change ended up."""
         if self._poll is not None:
             return
-        if (any(s.status == "pending" for s in servers)
+        if (owed or any(s.status == "pending" for s in servers)
                 or self._signing is not None):
             self._poll = wx.CallLater(POLL_MS, self._on_poll)
 
@@ -226,7 +231,23 @@ class McpDialog(ThemedDialog):
 
     def _ask_status(self):
         self._when(self._status_request(), self._apply_report,
-                   lambda error: self._say(f"Could not get the servers. {error}"))
+                   self._status_failed)
+
+    def _status_failed(self, error):
+        """Said once, and held while the browser is in front. Asked again as
+        after a report, since the next request may be answered: without one, a
+        server stays "connecting" and a finished sign-in is never said."""
+        if not self._failing:
+            self._failing = True
+            self._say(f"Could not get the servers. {error}", hold=True)
+        self._sign_in_overdue()
+        self._schedule_poll(mcp_servers.parse(self._report),
+                            owed=self._report_on is not None)
+
+    def _sign_in_overdue(self):
+        """Give up quietly on a sign-in once SIGN_IN_WAIT_S has passed."""
+        if self._signing is not None and time.monotonic() > self._signing_until:
+            self._signing = None
 
     def _title(self, name):
         return next((s.title for s in self._rows.servers + self._rows.waiting
@@ -249,14 +270,12 @@ class McpDialog(ThemedDialog):
         self._report_lead = ""
 
     def _say_signed_in(self, servers):
-        """Once a server being signed in to has connected, say so; give up
-        quietly once SIGN_IN_WAIT_S has passed."""
+        """Once a server being signed in to has connected, say so."""
         if self._signing is None:
             return
         server = next((s for s in servers if s.name == self._signing), None)
         if server is not None and server.status in ("needs-auth", "pending"):
-            if time.monotonic() > self._signing_until:
-                self._signing = None
+            self._sign_in_overdue()
             return
         self._signing = None
         if server is not None:

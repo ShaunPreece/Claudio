@@ -213,6 +213,7 @@ class Run:
             self._channel.listen(self.target)
             self._watch_target(self.target)
         self._gate = gate
+        self._channel.interrupted = self._interrupted
         # Closed before the prompt is sent.
         gate.start_opening()
         gate.on_ask = self._ask_in_window
@@ -284,6 +285,7 @@ class Run:
             # was not caused by the drive.
             self._channel.listen(None)
             self._gate = None
+            self._channel.interrupted = channels.Channel.interrupted
 
     def _paused_take_over(self):
         """Collect an instruction from a paused user, then let the run carry on.
@@ -755,13 +757,14 @@ class Run:
             self._let_reader_finish()
             gate = self._live_gate()
             gate.hold(description)
+            pauses = gate.pauses
             refusal = self._out_of_date()
             if refusal is None and guard:
                 refusal = self._target_moved_away()
             if refusal is not None:
                 return refusal
             gate.announce_step(description)
-            refusal = self._paused_during(description, None)
+            refusal = self._paused_during(description, pauses)
             if refusal is not None:
                 return refusal
             return self._perform(description, perform)
@@ -998,16 +1001,21 @@ class Run:
         if self.target is None:
             self.looked()
 
-    def _paused_during(self, description, stale):
+    def _paused_during(self, description, pauses):
         """Refuse a step the user paused while it was being announced.
 
         A pause in the announcement cuts the speech off, and the step would
         still be performed once the announcement returned: the user hears
         nothing of it, and a window brought forward takes focus from the
-        pause dialog. `stale` is the plan's state before the announcement,
-        so only a pause that arrived during it refuses the step."""
-        self._live_gate().hold(description)
-        return self._out_of_date() if stale is None else None
+        pause dialog. `pauses` is the gate's count from before the
+        announcement, so only a pause that arrived during it refuses the
+        step. The plan cannot tell: it may have been out of date already."""
+        gate = self._live_gate()
+        gate.hold(description)
+        if gate.pauses == pauses:
+            return None
+        self._mark_stale("the user paused the drive")
+        return self._out_of_date()
 
     def _mark_stale(self, why):
         # The first cause is kept: the refusal this produces is itself a
@@ -1171,7 +1179,10 @@ class Run:
         with self._lock:
             gate = self._live_gate()
             gate.hold(description)
-            gate.announce_step(description)
+            # A wait is carried on after a pause, not refused like a step, so
+            # its line is said until it is heard out.
+            while not gate.announce_step(description):
+                pass
             waited = watch(self._stop_if_aborted)
             # Not `_record`, which would use up the report that the user's own
             # input went into the target; the next action has to carry that.
@@ -1200,6 +1211,11 @@ class Run:
         Continue, Take over or Stop."""
         gate = self._gate
         return gate is not None and gate.paused()
+
+    def _interrupted(self):
+        """Whether the user has paused or stopped the drive, for a step that
+        is still going (`Channel.interrupted`)."""
+        return self.paused() or self.aborted()
 
     def wait_out_pause(self):
         """Block until the user lets a paused run carry on. Raises Aborted if
@@ -1240,8 +1256,9 @@ class Run:
         is heard before anything is pressed."""
         self._let_reader_finish()
         # Ungated is not unconditional: pause and stop still apply.
-        self._live_gate().hold()
-        stale = self._stale
+        gate = self._live_gate()
+        gate.hold()
+        pauses = gate.pauses
         try:
             if self._channel.is_front(target):
                 self._set_target(target)
@@ -1259,7 +1276,7 @@ class Run:
             # window that would not come forward.
             applog.log(f"open_target: narration raised {type(exc).__name__}: {exc}")
             raise
-        refusal = self._paused_during(description, stale)
+        refusal = self._paused_during(description, pauses)
         if refusal is not None:
             return refusal
         try:

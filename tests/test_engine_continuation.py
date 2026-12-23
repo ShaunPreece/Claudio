@@ -94,6 +94,9 @@ def play(script, kinds=(ev.AssistantText, ev.TurnResult)):
     return seen
 
 
+# An assistant message with none of its parts, which the SDK cannot parse.
+UNREADABLE = {"type": "assistant", "message": {}}
+
 TEXT, RESULT = (ev.AssistantText, False), (ev.TurnResult, False)
 IDLE_TEXT, IDLE_RESULT = (ev.AssistantText, True), (ev.TurnResult, True)
 
@@ -121,6 +124,62 @@ def test_unfolded_injection_is_adopted():
         ("msg", assistant("answer to second")),
         ("msg", result()),
     ]) == [TEXT, RESULT, TEXT, RESULT]
+
+
+def test_a_message_that_cannot_be_read_does_not_end_the_session():
+    heard = play([
+        ("send", "first"),
+        ("msg", assistant("working on it")),
+        ("msg", UNREADABLE),
+        ("msg", UNREADABLE),
+        ("msg", assistant("the answer")),
+        ("msg", result()),
+        ("send", "second"),
+        ("msg", assistant("answer to second")),
+        ("msg", result()),
+    ], kinds=(ev.AssistantText, ev.TurnResult, ev.Error))
+    # Said once, however many could not be read.
+    assert [type(e) for e in heard if isinstance(e, ev.Error)] == [ev.Error]
+    assert [e for e in heard if not isinstance(e, ev.Error)] == [
+        TEXT, TEXT, RESULT, TEXT, RESULT]
+
+
+def test_a_result_that_cannot_be_read_still_ends_the_turn():
+    assert play([
+        ("send", "first"),
+        ("msg", assistant("the answer")),
+        ("msg", {"type": "result"}),
+    ], kinds=(ev.Busy,)) == [ev.Busy(True), ev.Busy(False)]
+
+
+def test_the_cli_stopping_is_reported_and_nothing_more_is_sent():
+    events = []
+    eng = Engine(events.append, permission_handler=None)
+    eng.client = FakeClient(eng, [("send", "first")], [1000.0])
+    eng._connected = True
+
+    async def session():
+        eng.loop = asyncio.get_running_loop()
+        await eng._reader()
+
+    asyncio.run(session())
+    # After the turn's own end, so its state is the one left showing.
+    assert events[-1] == ev.Stopped("")
+    assert ev.Busy(False) in events
+    assert eng.stopped and not eng.send("second")
+
+
+def test_a_stream_that_fails_says_why():
+    class Failing(FakeClient):
+        async def _raw(self):
+            raise OSError("the pipe is closed")
+            yield  # Never reached: it makes this an async generator.
+
+    events = []
+    eng = Engine(events.append, permission_handler=None)
+    eng.client = Failing(eng, [], [1000.0])
+    asyncio.run(eng._reader())
+    assert events == [ev.Stopped("the pipe is closed")]
 
 
 def init():

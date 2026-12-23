@@ -8,7 +8,7 @@ it, and a look numbers the menu's items after the window's own controls.
 
 import pytest
 
-from helpers import FakeAutomation, UiaElement, UiaTree
+from helpers import FakeAutomation, UiaElement, UiaTree, control_list
 from selfdrive.channel import Target
 from win.selfdrive import desktop as desktop_channel
 from win.selfdrive import uia, windows
@@ -138,7 +138,8 @@ def channel(monkeypatch):
 
 
 def look(channel, monkeypatch, found):
-    monkeypatch.setattr(desktop_channel.uia, "read_window", lambda _hwnd: found)
+    monkeypatch.setattr(desktop_channel.uia, "read_window",
+                        lambda _hwnd, *_narrowing: control_list(*found))
     return channel.describe(Target(7, "AccessCaster")).text
 
 
@@ -149,6 +150,20 @@ def test_a_look_says_which_numbers_are_in_the_open_menu(channel, monkeypatch):
         uia.Found(3, "Delete", MENU_ITEM, True, popup=True)])
     assert "A menu is open over the window: numbers 2 to 3 are in it." in text
     assert "press Escape to close it" in text
+
+
+def test_a_long_window_leaves_room_for_its_open_menu(monkeypatch):
+    window = UiaTree([item(BUTTON, f"Row {n}", (1, n)) for n in range(5)])
+    menu = UiaTree([item(MENU_ITEM, "Edit", (3,))])
+    monkeypatch.setattr(uia, "automation",
+                        lambda: FakeAutomation({7: window, 30: menu}))
+    monkeypatch.setattr(windows, "menus_of", lambda hwnd: [30])
+    monkeypatch.setattr(uia, "popup_ids", lambda _hwnd: {(3,)})
+    monkeypatch.setattr(uia, "_client_frame", lambda _hwnd: ((0, 0), (99, 99)))
+    found = uia.boxes(7, limit=2)
+    assert [(it.index, it.name) for it in found] == [
+        (1, "Row 0"), (2, "Row 1"), (6, "Edit")]
+    assert found.cut and found.menu == [6]
 
 
 def test_a_look_with_no_menu_open_says_nothing_of_one(channel, monkeypatch):

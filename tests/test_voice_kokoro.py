@@ -98,15 +98,7 @@ def test_silence_cuts_a_clip_short():
     channel.speak("A long sentence.")
     assert settle(lambda: device.written)
     channel.silence()
-
-    def stopped_writing():
-        # Longer than the device's 0.02 s per block, so two equal readings
-        # mean the player has stopped rather than sits between blocks.
-        before = sum(device.written)
-        time.sleep(0.05)
-        return sum(device.written) == before
-
-    assert settle(stopped_writing)
+    assert settle(lambda: not channel.playing)
     played = sum(device.written)
     time.sleep(0.2)
     assert sum(device.written) == played < kokoro.SAMPLE_RATE * 2
@@ -227,19 +219,17 @@ def test_a_device_that_will_not_open_hands_over_to_the_windows_voice():
 
 
 def test_loading_ahead_happens_off_the_calling_thread():
-    started = threading.Event()
-    release = threading.Event()
+    loaded_on = []
 
-    def slow_load():
-        started.set()
-        release.wait(2)
+    def load():
+        loaded_on.append(threading.current_thread())
         return Model()
 
-    channel = kokoro.KokoroChannel("af_nicole", load=slow_load,
+    channel = kokoro.KokoroChannel("af_nicole", load=load,
                                    player=kokoro.Player(Device()))
     channel.prepare()
-    assert started.wait(1)
-    release.set()
+    assert settle(lambda: loaded_on)
+    assert loaded_on[0] is not threading.current_thread()
     channel.close()
 
 
@@ -289,9 +279,22 @@ def test_the_natural_voice_is_raised_to_a_steady_peak():
 
 
 def test_a_quieter_line_is_scaled_after_normalising():
-    quiet = np.array([0.3, -0.45], dtype="float32")
-    half = kokoro.normalised(quiet) * 0.5
-    assert abs(float(np.max(np.abs(half))) - kokoro.PEAK / 2) < 1e-6
+    class Quiet(Model):
+        def create(self, text, voice, speed, lang):
+            return (np.array([0.3, -0.45], dtype="float32"),
+                    kokoro.SAMPLE_RATE)
+
+    class Peaks(Stream):
+        def write(self, block):
+            self.log.append(float(np.max(np.abs(block))))
+
+    peaks = []
+    channel = kokoro.KokoroChannel("af_nicole", load=Quiet,
+                                   player=kokoro.Player(lambda: Peaks(peaks)))
+    channel.speak("A tick under everything else.", volume=0.5)
+    assert settle(lambda: peaks)
+    assert abs(peaks[0] - kokoro.PEAK / 2) < 1e-6
+    channel.close()
 
 
 def test_a_stop_drops_what_the_device_has_queued():

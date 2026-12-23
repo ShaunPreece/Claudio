@@ -407,6 +407,14 @@ def test_a_combo_box_opens_by_its_button_and_closes_by_expanded(
     assert combo.done == [("AXExpanded", False)]
 
 
+def test_a_field_is_focused_not_confirmed(channel, monkeypatch):
+    """AXConfirm is Return, which in a dialog can work the default button."""
+    field = Element("AXTextField", actions=("AXConfirm",),
+                    settable=("AXFocused", "AXSelected"), AXTitle="Name")
+    result = channel.activate(_aim(channel, monkeypatch, field), 1)
+    assert field.done == [("AXFocused", True)] and result.landed
+
+
 def test_a_combo_box_option_is_chosen_not_confirmed(channel, monkeypatch):
     option = Element("AXTextField", actions=("AXConfirm",),
                      settable=("AXSelected",), AXValue="Blue")
@@ -469,7 +477,7 @@ def test_a_password_field_is_never_inserted_into(channel, monkeypatch):
 
 
 @pytest.mark.parametrize("add", [
-    lambda result: native._noted(result, " A note."),
+    lambda result: result.noted("A note."),
     lambda result: native._noting_held(result, ["Shift"]),
 ])
 def test_a_note_keeps_the_window_that_opened(add):
@@ -575,11 +583,15 @@ class _Place:
         return self.name
 
 
-def test_stop_on_stops_once_focus_can_no_longer_be_read(channel, monkeypatch):
+def _keys(channel, monkeypatch, places):
+    """A window whose focus walks through `places`, one press at a time, and
+    the keys pressed."""
     pressed = []
-    places = [_Place("Inbox"), _Place("Drafts"), None]
+    document = Element("AXWindow")
     monkeypatch.setattr(channel, "_require_front", lambda t: _Window(
-        1, Element("AXApplication"), Element("AXWindow")))
+        1, Element("AXApplication"), document))
+    monkeypatch.setattr(channel, "_front", lambda: (1, None, document))
+    monkeypatch.setattr(native, "_UNREAD_PRESS_GAP", 0)
     monkeypatch.setattr(native.Focus, "of", lambda app: places[
         min(len(pressed), len(places) - 1)])
     monkeypatch.setattr(channel, "_key_verdict", lambda *a, **k:
@@ -589,6 +601,40 @@ def test_stop_on_stops_once_focus_can_no_longer_be_read(channel, monkeypatch):
     monkeypatch.setattr(native.keyboard, "parse_key", lambda key: ([], key))
     monkeypatch.setattr(native.keyboard, "press",
                         lambda *key: pressed.append(key))
+    return pressed
+
+
+def test_a_repeated_key_stops_once_another_window_is_in_front(channel,
+                                                              monkeypatch):
+    pressed = _keys(channel, monkeypatch, [_Place(str(n)) for n in range(9)])
+    document, dialog = channel._front()[2], Element("AXWindow")
+    monkeypatch.setattr(channel, "_front", lambda: (
+        1, None, document if len(pressed) < 2 else dialog))
+    result = channel.send_key(Target("1", "Mail"), "delete", times=6)
+    assert len(pressed) == 2
+    assert "no longer the window in front" in result.detail
+
+
+def test_a_menu_the_key_opens_is_still_the_target(channel, monkeypatch):
+    pressed = _keys(channel, monkeypatch, [_Place(str(n)) for n in range(9)])
+    document = channel._front()[2]
+    monkeypatch.setattr(channel, "_front", lambda: (
+        1, None, None if pressed else document))
+    monkeypatch.setattr(ax, "menu_open", lambda app: True)
+    channel.send_key(Target("1", "Mail"), "down", times=4)
+    assert len(pressed) == 4
+
+
+def test_a_pause_stops_a_repeated_key(channel, monkeypatch):
+    pressed = _keys(channel, monkeypatch, [_Place(str(n)) for n in range(9)])
+    channel.interrupted = lambda: len(pressed) == 3
+    result = channel.send_key(Target("1", "Mail"), "down", times=8)
+    assert len(pressed) == 3 and "3 times. The user" in result.detail
+
+
+def test_stop_on_stops_once_focus_can_no_longer_be_read(channel, monkeypatch):
+    pressed = _keys(channel, monkeypatch,
+                    [_Place("Inbox"), _Place("Drafts"), None])
     result = channel.send_key(Target("1", "Mail"), "down", times=6,
                               stop_on="Spam")
     assert len(pressed) == 2

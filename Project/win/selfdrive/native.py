@@ -19,6 +19,7 @@ import math
 import os
 import time
 from ctypes import wintypes
+from dataclasses import replace
 
 import win32api
 import win32con
@@ -28,6 +29,8 @@ import win32process
 from applog import log as _log
 from selfdrive import keys
 from selfdrive.channel import (
+    INTERRUPTED,
+    LEFT_FRONT,
     LOST_FOCUS,
     MOST_PRESSES,
     MOVED,
@@ -172,6 +175,17 @@ _BUTTONS = {
     "right": (0x0008, 0x0010),
     "middle": (0x0020, 0x0040),
 }
+
+
+def _button_flags(button):
+    """The flags that press and release what the user calls `button`.
+
+    SENDINPUT TAKES PHYSICAL BUTTONS, and Windows swaps left and right after
+    it when the user has switched the primary button, as for a real mouse."""
+    if win32api.GetSystemMetrics(win32con.SM_SWAPBUTTON):
+        button = {"left": "right", "right": "left"}.get(button, button)
+    return _BUTTONS[button]
+
 
 # One notch of the wheel, as Windows counts it.
 _WHEEL_DELTA = 120
@@ -544,9 +558,11 @@ def _with_opened(result, hwnd, pid, before):
         return result
     opened = DesktopChannel._target_of(front)
     _log(f"{result.detail}: opened {opened.name!r} in front")
-    return ActionResult(
-        True, MOVED, f"{result.detail.rstrip('.')}. It opened {opened.name}, "
-        f"which is in front and is now the target.", opened=opened)
+    # `action` goes: the new window is the answer, and `detail` says so.
+    return replace(
+        result.noted(f"It opened {opened.name}, which is in front and is now "
+                     f"the target."),
+        landed=True, evidence=MOVED, action=None, opened=opened)
 
 
 def _still_picture(hwnd):
@@ -643,25 +659,15 @@ def _noting_held(result, held):
     if not held:
         return result
     named = f"{spoken_list(held)} {'was' if len(held) == 1 else 'were'}"
-    return _noting(
-        result,
-        f" {named} still held down when this was sent, and had to be released "
+    return result.noted(
+        f"{named} still held down when this was sent, and had to be released "
         f"first. The user has been told.",
         f"{named} held down, and had to be released before that step.")
 
 
-def _noting(result, note, warning):
-    """`result` with `note` added to Claude's report of it and `warning` to
-    what the user hears."""
-    return ActionResult(
-        result.landed, result.evidence, result.detail + note,
-        action=result.action + note if result.action else None,
-        warning=f"{result.warning} {warning}" if result.warning else warning)
-
-
 # Told to the user, because the clipboard still holds what was typed, which
 # can be a password, and what they had copied is gone.
-_CLIPBOARD_KEPT = (" Another program was holding the clipboard afterwards, so "
+_CLIPBOARD_KEPT = ("Another program was holding the clipboard afterwards, so "
                    "the user's clipboard could not be put back and now holds "
                    "the typed text. The user has been told.")
 _CLIPBOARD_KEPT_WARNING = ("Another program was holding the clipboard, so what "
@@ -967,8 +973,6 @@ class NativeChannel(DesktopChannel):
 
     name = "keyboard and mouse"
     acts = True
-    # The process whose window the step in hand acts on, for `_closed`.
-    _acting_pid = None
 
     def launch(self, path):
         """Start an application and wait for its window, which can take
@@ -1108,12 +1112,12 @@ class NativeChannel(DesktopChannel):
     def activate(self, target, index):
         """Press the numbered element from the last reading."""
         hwnd = self._require_focus(target)
-        pid = self._acting_pid = _pid_of(hwnd)
+        pid = _pid_of(hwnd)
         windows_before = _app_windows(pid)
-        return _with_opened(self._activate(hwnd, index), hwnd, pid,
+        return _with_opened(self._activate(hwnd, index, pid), hwnd, pid,
                             windows_before)
 
-    def _activate(self, hwnd, index):
+    def _activate(self, hwnd, index, pid):
         expect = self._expected(hwnd, index)
         before = _witness(hwnd)
         # The dialog is read because pressing a button is how most dialogs
@@ -1131,10 +1135,13 @@ class NativeChannel(DesktopChannel):
             _log(f"activate: {what}")
             return ActionResult(landed, MOVED if landed else NO_CHANGE, what)
         _drain(hwnd)
-        return self._press_verdict(hwnd, before, focus_before, expect, what)
+        return self._press_verdict(hwnd, before, focus_before, expect, what,
+                                   pid=pid)
 
-    def _press_verdict(self, hwnd, before, focus_before, pressed, what):
-        """Judge a press the control could not answer for itself.
+    def _press_verdict(self, hwnd, before, focus_before, pressed, what,
+                       pid=None):
+        """Judge a press the control could not answer for itself. `pid` is
+        the target's process, for `_closed`.
 
         A BUTTON HAS NO STATE TO READ BACK, and WinUI and browsers never move
         the Win32 witness, so a menu or a dialog the press opened goes unseen
@@ -1151,7 +1158,7 @@ class NativeChannel(DesktopChannel):
             focus_before, _PRESS_FOCUS_SETTLE,
             ignore=lambda focus: focus.is_on(pressed),
             grace=_PRESSED_GRACE)
-        closed = _closed(hwnd, what, self._acting_pid)
+        closed = _closed(hwnd, what, pid)
         if closed is not None:
             return closed
         if after is None:
@@ -1239,6 +1246,7 @@ class NativeChannel(DesktopChannel):
 
     def type_text(self, target, text):
         hwnd = self._require_focus(target)
+        pid = _pid_of(hwnd)
         if not text:
             return ActionResult(False, NOT_SENT, "There was nothing to type.")
         focus_before = uia.focus_in(dialog=True)
@@ -1277,11 +1285,12 @@ class NativeChannel(DesktopChannel):
         # move the Win32 witness, which reports text that arrives as nothing
         # observable changing.
         result = _noting_held(
-            self._key_verdict(hwnd, before, focus_before, what, after=after),
+            self._key_verdict(hwnd, before, focus_before, what, after=after,
+                              pid=pid),
             held)
         if restored:
             return result
-        return _noting(result, _CLIPBOARD_KEPT, _CLIPBOARD_KEPT_WARNING)
+        return result.noted(_CLIPBOARD_KEPT, _CLIPBOARD_KEPT_WARNING)
 
     def _replace_by_paste(self, text, hwnd):
         """Select the field's contents and paste over them.
@@ -1303,12 +1312,12 @@ class NativeChannel(DesktopChannel):
 
     def send_key(self, target, key, times=1, stop_on=None):
         hwnd = self._require_focus(target)
-        pid = self._acting_pid = _pid_of(hwnd)
+        pid = _pid_of(hwnd)
         windows_before = _app_windows(pid)
-        return _with_opened(self._send_key(hwnd, key, times, stop_on), hwnd,
-                            pid, windows_before)
+        return _with_opened(self._send_key(hwnd, key, times, stop_on, pid),
+                            hwnd, pid, windows_before)
 
-    def _send_key(self, hwnd, key, times, stop_on):
+    def _send_key(self, hwnd, key, times, stop_on, pid):
         held = _clear_modifiers()
         character = self._typed_character(key)
         # Only a real letter or digit key: a reading mode never sees a
@@ -1342,37 +1351,49 @@ class NativeChannel(DesktopChannel):
                 self._key_verdict(hwnd, before, focus_before,
                                   f"pressed {key}",
                                   reader_may_take=reader_may_take,
-                                  quick_nav=quick_nav, still=still),
+                                  quick_nav=quick_nav, still=still, pid=pid),
                 held)
         return _noting_held(
             self._press_repeatedly(hwnd, key, batches, times, stop_on,
                                    before, focus_before, reader_may_take,
-                                   still, quick_nav=quick_nav),
+                                   still, quick_nav=quick_nav, pid=pid),
             held)
 
     def _press_repeatedly(self, hwnd, key, batches, times, stop_on, before,
                           focus_before, reader_may_take, still=None,
-                          quick_nav=False):
+                          quick_nav=False, pid=None):
         """Press, then wait for focus to settle before the next press: a list
         that is still moving takes the next arrow from where it was. Stops
         early on reaching `stop_on`, when focus can no longer be read to look
         for it, or when a press no longer moves focus, which is the end of a
         list.
 
+        STOPS AS SOON AS ANOTHER WINDOW IS IN FRONT, the target's own dialog
+        included, where `in_front` would call that the target: a repeated
+        Ctrl+W that closes the window, or a Delete that opens a confirmation,
+        would send the rest to whatever took its place.
+
         A quick navigation key is pressed every time: in a document it moves
         the screen reader's cursor and leaves focus where it is, so focus
         standing still is not the end of anything."""
         wanted = (stop_on or "").strip().lower()
+        front = win32gui.GetForegroundWindow()
         focus = focus_before
         pressed = 0
-        reached = stuck = lost = False
+        reached = stuck = lost = left = interrupted = False
         while pressed < times:
             _send_press(batches)
             pressed += 1
             _drain(hwnd)
+            after = self._settled_focus(focus) if focus is not None else None
+            if pressed < times:
+                interrupted = self.interrupted()
+                left = win32gui.GetForegroundWindow() != front
+                if interrupted or left:
+                    focus = after
+                    break
             if focus is None:
                 continue
-            after = self._settled_focus(focus)
             if after is None:
                 focus = None
                 if wanted:
@@ -1390,20 +1411,24 @@ class NativeChannel(DesktopChannel):
                 break
             focus = after
         what = f"pressed {key} {pressed} {'time' if pressed == 1 else 'times'}"
+        if interrupted:
+            # Not judged by focus, which the pause dialog now has.
+            return ActionResult(None, NO_EVIDENCE, what,
+                                action=what).noted(INTERRUPTED)
         result = self._key_verdict(hwnd, before, focus_before, what,
                                    after=focus, reader_may_take=reader_may_take,
-                                   quick_nav=quick_nav, still=still)
-        note = ""
-        if lost:
-            note = LOST_FOCUS
+                                   quick_nav=quick_nav, still=still, pid=pid)
+        if left:
+            result = result.noted(LEFT_FRONT)
+        elif lost:
+            result = result.noted(LOST_FOCUS)
         elif wanted and not reached:
-            note = f" Focus never reached anything called '{stop_on}'."
+            result = result.noted(
+                f"Focus never reached anything called '{stop_on}'.")
         if stuck:
-            note += " The last press did not move focus, so it stopped there."
-        if not note:
-            return result
-        return ActionResult(result.landed, result.evidence,
-                            result.detail + note)
+            result = result.noted(
+                "The last press did not move focus, so it stopped there.")
+        return result
 
     def _settled_focus(self, focus_before, budget=None, ignore=None,
                        grace=None):
@@ -1454,7 +1479,8 @@ class NativeChannel(DesktopChannel):
         return f"{what}, and focus moved to {where}."
 
     def _key_verdict(self, hwnd, before, focus_before, what, after=None,
-                     reader_may_take=False, quick_nav=False, still=None):
+                     reader_may_take=False, quick_nav=False, still=None,
+                     pid=None):
         """Judge a key press by where focus went, falling back to the witness.
         `after` is where focus already settled, if the caller waited for it.
         `reader_may_take` adds the reading-mode warning to an unchanged result;
@@ -1462,7 +1488,8 @@ class NativeChannel(DesktopChannel):
         `quick_nav`: a letter or digit key, which in a document is the screen
         reader's quick navigation, reported as READER when focus stays put.
         `still` is a picture from before the key (`_still_picture`), the
-        evidence for a key that changes only what is drawn.
+        evidence for a key that changes only what is drawn. `pid` is the
+        target's process, for `_closed`.
 
         WHERE FOCUS ENDS UP IS ALWAYS REPORTED, moved or not: "focus is still
         on Apply" tells Claude where the key started from.
@@ -1471,7 +1498,7 @@ class NativeChannel(DesktopChannel):
             return self._verdict(hwnd, before, what)
         if after is None:
             after = self._settled_focus(focus_before)
-        closed = _closed(hwnd, what, self._acting_pid)
+        closed = _closed(hwnd, what, pid)
         if closed is not None:
             return closed
         if after is None:
@@ -1576,7 +1603,7 @@ class NativeChannel(DesktopChannel):
         # a selection, the other extends it.
         held = _clear_modifiers()
         screen_x, screen_y = self._point_on(hwnd, x, y)
-        down, up = _BUTTONS[button]
+        down, up = _button_flags(button)
         moved = _absolute(screen_x, screen_y)
         _send([_mouse_event(_MOVE, moved[0], moved[1])], what="the click")
         before_spot = self._hover_settled(hwnd, x, y)
@@ -1628,7 +1655,7 @@ class NativeChannel(DesktopChannel):
                 f"to be a drag: Windows would treat it as a click. Nothing was "
                 f"sent."
             )
-        down, up = _BUTTONS[button]
+        down, up = _button_flags(button)
         before_witness = _witness(hwnd)
         before_pixels = capture.fingerprint(hwnd)
         _log(f"drag: {from_x},{from_y} to {to_x},{to_y} on "

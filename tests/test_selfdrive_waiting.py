@@ -210,7 +210,7 @@ def test_focus_landing_on_the_pressed_button_does_not_end_the_wait():
     # WinUI focuses a button as it is invoked; the dialog it opens takes focus
     # a moment later, and that is the change worth reporting.
     body = uia.Focus(1, "Body", "edit", "", None)
-    button = uia.Focus(2, "Attach a file", "button", "", None)
+    button = uia.Focus(2, "Attach a file", "button", "", None, control=50000)
     picker = uia.Focus(3, "File name:", "edit", "", None)
     found = iter([body, button, button, picker])
     screen = Screen(["New email"])

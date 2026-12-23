@@ -45,6 +45,9 @@ class ModelMenus:
         # cache at startup, then confirmed by the CLI's model list or a reply.
         self.resolved = mc.cached_resolved_model(self.model)
         self.confirmed = False
+        # Whether the model has been changed since the last turn began, so
+        # what replies report is still the model before it.
+        self._changed_in_turn = False
         self._mode_ids = {}
         self._model_ids = {}
         self._effort_ids = {}
@@ -252,10 +255,18 @@ class ModelMenus:
 
     def _apply_model(self, alias):
         frame = self.frame
-        self.model = alias
         if frame.engine:
             frame.engine.set_model(alias)
+        self._changed_in_turn = True
         self._model_setting.save(alias)
+        self._show_model(alias)
+        frame.transcript.announce(
+            f"Model set to {self._model_label(alias)}.{self._effort_caveat()}")
+
+    def _show_model(self, alias):
+        """Make `alias` the current choice, and what it resolves to the model
+        in use."""
+        self.model = alias
         self.sync()
         opt = self._current_option()
         if opt and opt.resolved:
@@ -268,9 +279,24 @@ class ModelMenus:
             self.resolved = mc.cached_resolved_model(alias)
             self.confirmed = False
         self._sync_effort_availability()
-        frame.refresh_status_fields()
-        label = opt.label if opt else alias
-        frame.transcript.announce(f"Model set to {label}.{self._effort_caveat()}")
+        self.frame.refresh_status_fields()
+
+    def _model_label(self, alias):
+        return next((o.label for o in self.options if o.value == alias),
+                    alias or "Default")
+
+    def model_refused(self, model, now, replaced, reason):
+        """The CLI would not take a model chosen here, so the window and the
+        saved choice go back to `now`, as for a mode (`mode_refused`). With
+        `replaced`, a later choice has already taken its place and stays."""
+        refused = (f"Claude Code refused {self._model_label(model)}: "
+                   f"{reason.rstrip('.')}.")
+        if not replaced:
+            if self._model_setting.get() == model:
+                self._model_setting.save(now)
+            self._show_model(now)
+            refused += f" Still on {self.display_model_name()}."
+        self.frame.transcript.announce(refused)
 
     def apply_cli_models(self, models, configured=None, announce=True):
         """Rebuild the Model menu from the CLI's list and take the resolved id
@@ -288,10 +314,16 @@ class ModelMenus:
         if opt and opt.resolved:
             self._confirm_resolved(opt.resolved, announce)
 
+    def turn_began(self):
+        self._changed_in_turn = False
+
     def note_resolved(self, model_id):
         """Record the concrete model the stream reports (init event, then every
-        reply)."""
-        self._confirm_resolved(model_id, announce=True)
+        reply). Ignored from a change of model until the next turn begins:
+        the turn under way reports the model it began on, which would be
+        announced, and saved as what the new choice runs."""
+        if not self._changed_in_turn:
+            self._confirm_resolved(model_id, announce=True)
 
     def _confirm_resolved(self, model_id, announce):
         """Announced only when it differs from what is already shown, so a

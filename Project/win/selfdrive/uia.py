@@ -28,7 +28,16 @@ import time
 from ctypes import POINTER, byref, c_int, c_void_p, c_wchar_p, wintypes
 
 from applog import log
-from selfdrive.reading import Control, Scope, same_control
+from selfdrive.reading import (
+    CUT_SHORT,
+    MOST_LISTED,
+    Control,
+    Controls,
+    Scope,
+    WindowText,
+    same_control,
+    shortened,
+)
 from win import com as win_com
 from win.guid import guid
 
@@ -1007,17 +1016,20 @@ class Focus:
     reached it or was taken by the screen reader's reading mode.
     """
 
-    __slots__ = ("identity", "name", "role", "value", "expanded", "length",
-                 "toggled", "selected", "level", "caret_line", "selection",
+    __slots__ = ("identity", "name", "role", "control", "value", "expanded",
+                 "length", "toggled", "selected", "level", "caret_line", "selection",
                  "column", "place", "container", "headers", "dialog")
 
     def __init__(self, identity, name, role, value, expanded, length=None,
                  toggled=None, selected=None, level=None, caret_line=None,
                  selection=None, column=None, place=None, container=None,
-                 headers=None, dialog=None):
+                 headers=None, dialog=None, control=None):
         self.identity = identity
         self.name = name
         self.role = role
+        # The UIA control type id `role` puts into words. Not worked out from
+        # `role`, which says more: a button that toggles is a "toggle button".
+        self.control = control
         # `value` is cut short for reporting; `length` is the whole value's,
         # so text added past the cut still reads as a change.
         self.value = value
@@ -1060,9 +1072,7 @@ class Focus:
     def is_on(self, signature):
         """Whether this is the control a reading numbered as `signature`, a
         (control type, name) pair."""
-        control, name = signature
-        return (self.role == CONTROL_TYPES.get(control, "control")
-                and self.name == name)
+        return (self.control, self.name) == tuple(signature)
 
     def label(self):
         return f"{self.role} '{self.name}'" if self.name else self.role
@@ -1347,7 +1357,8 @@ def focus_in(dialog=False):
                      container=_container_of(element) if role in _ITEMS
                      else None,
                      headers=element.headers() if role == "data item" else None,
-                     dialog=(_dialog_of(element) or ()) if dialog else None)
+                     dialog=(_dialog_of(element) or ()) if dialog else None,
+                     control=control)
     finally:
         element.release()
 
@@ -1371,9 +1382,7 @@ def refocus(hwnd, focus):
                 chosen = element
                 break
             if (focus.name and element.name() == focus.name
-                    and CONTROL_TYPES.get(element.control_type(), "control")
-                    in (focus.role, "button" if "button" in focus.role
-                        else focus.role)):
+                    and element.control_type() == focus.control):
                 named.append(element)
                 continue
             element.release()
@@ -1393,7 +1402,8 @@ def refocus(hwnd, focus):
         tree.release()
     now = focus_in()
     return now is not None and (now.same_control(focus) or (
-        bool(focus.name) and (now.role, now.name) == (focus.role, focus.name)))
+        bool(focus.name)
+        and (now.control, now.name) == (focus.control, focus.name)))
 
 
 def focused_text():
@@ -1689,77 +1699,90 @@ def _descendant_ids(element):
     return ids
 
 
-def read_window(hwnd, limit=300):
-    """Everything actionable in a window, in tree order. Static text is left
-    out: the user's own screen reader reads the words."""
-    elements = []
-    frame = _client_frame(hwnd)
+def _gather(hwnd, found, read):
+    """Fill `found`, a `reading.Controls`, from the window's walk, `read`
+    (index, element, control type, name, identity, popup) giving the
+    `Found` of each control it wants in full."""
     popups = popup_ids(hwnd)
     for element, control, name, identity in _actionable(hwnd):
         try:
-            if len(elements) >= limit:
-                log(f"read_window: stopped at {limit} elements")
+            popup = identity in popups
+            index = found.number(control, name, identity, popup)
+            if index is not None:
+                found.add(read(index, element, control, name, identity,
+                               popup))
+            elif found.cut and not popups:
+                # A popup's controls come last, so with one open the walk
+                # goes on to reach them, though only counting on the way.
                 break
-            # OFFSCREEN IS REPORTED, NOT HIDDEN. UIA calls everything below the
-            # fold offscreen, so dropping it throws away most of a page, and
-            # invoke works on it anyway.
-            focused = element.has_focus()
-            caret = None
-            if focused and control in (CONTROL_EDIT, CONTROL_DOCUMENT):
-                line = element.caret_line(_CARET_LINE_LIMIT)
-                if line is not None:
-                    caret = _one_line(line, _CARET_LINE_LIMIT)
-            elements.append(Found(
-                len(elements) + 1, name, control,
-                element.enabled(), offscreen=element.offscreen(),
-                shortcut=element.accelerator_key(),
-                access_key=element.access_key(),
-                help_text=_one_line(element.help_text(), _LINE_VALUE_LIMIT),
-                automation_id=element.automation_id(),
-                focused=focused, caret_line=caret,
-                box=client_box(element.bounding_rect(), frame),
-                state=_state_words(element, control),
-                identity=identity,
-                popup=identity in popups,
-            ))
         finally:
             element.release()
-    return elements
+    if found.cut:
+        log(f"window reading: cut at {len(found)} controls")
+    return found
 
 
-def boxes(hwnd, limit=300, hit_test=False):
-    """Where each control a reading numbers is now: (index, signature, box,
-    hidden) per control, the box None when it is out of view. For outlining
-    a picture, so one property per control rather than everything
-    `read_window` asks.
+def read_window(hwnd, scope=None, containing=None, limit=MOST_LISTED):
+    """What is actionable in a window, in tree order, as a
+    `reading.Controls`, narrowed to `scope` and to what mentions
+    `containing`. Static text is left out: the user's own screen reader reads
+    the words."""
+    frame = _client_frame(hwnd)
+
+    def read(index, element, control, name, identity, popup):
+        # OFFSCREEN IS REPORTED, NOT HIDDEN. UIA calls everything below the
+        # fold offscreen, so dropping it throws away most of a page, and
+        # invoke works on it anyway.
+        focused = element.has_focus()
+        caret = None
+        if focused and control in (CONTROL_EDIT, CONTROL_DOCUMENT):
+            line = element.caret_line(_CARET_LINE_LIMIT)
+            if line is not None:
+                caret = _one_line(line, _CARET_LINE_LIMIT)
+        return Found(
+            index, name, control,
+            element.enabled(), offscreen=element.offscreen(),
+            shortcut=element.accelerator_key(),
+            access_key=element.access_key(),
+            help_text=_one_line(element.help_text(), _LINE_VALUE_LIMIT),
+            automation_id=element.automation_id(),
+            focused=focused, caret_line=caret,
+            box=client_box(element.bounding_rect(), frame),
+            state=_state_words(element, control),
+            identity=identity, popup=popup)
+
+    return _gather(hwnd, Controls(scope, containing, limit), read)
+
+
+def boxes(hwnd, limit=MOST_LISTED, hit_test=False):
+    """Where each control a reading numbers is now, as a `reading.Controls`
+    whose controls hold no more than that, the box None when it is out of
+    view. For outlining a picture, so one property per control rather than
+    everything `read_window` asks.
 
     `hit_test` checks each control is what is ON TOP at its centre, and
-    marks one that is not as hidden, with no box. A BOUNDING RECTANGLE SAYS
+    marks one that is not as covered, with no box. A BOUNDING RECTANGLE SAYS
     WHERE A CONTROL IS, NOT WHETHER IT CAN BE SEEN: with a settings dialog
     open in Hydra, the toolbar under it is outlined over the dialog. Only
     for a window in front, since behind, every point belongs to whatever
     covers it.
     """
-    out = []
     frame = _client_frame(hwnd)
     (left, top), _size = frame
     dialogs = _OpenDialogs(hwnd)
-    for element, control, name, _identity in _actionable(hwnd):
-        try:
-            if len(out) >= limit:
-                break
-            box = client_box(element.bounding_rect(), frame)
-            hidden = False
-            if box is not None and hit_test:
-                centre = (left + (box[0] + box[2]) // 2,
-                          top + (box[1] + box[3]) // 2)
-                hidden = not _on_top(element, centre, dialogs)
-                if hidden:
-                    box = None
-            out.append((len(out) + 1, (control, name), box, hidden))
-        finally:
-            element.release()
-    return out
+
+    def read(index, element, control, name, identity, popup):
+        box = client_box(element.bounding_rect(), frame)
+        covered = False
+        if box is not None and hit_test:
+            centre = (left + (box[0] + box[2]) // 2,
+                      top + (box[1] + box[3]) // 2)
+            covered = not _on_top(element, centre, dialogs)
+        return Found(index, name, control, True, identity=identity,
+                     popup=popup, box=None if covered else box,
+                     covered=covered)
+
+    return _gather(hwnd, Controls(limit=limit), read)
 
 
 # How far up from the element at a point to look for the control. Far enough
@@ -1858,10 +1881,11 @@ class _OpenDialogs:
 _ANCESTOR_DEPTH = 40
 
 
-def _has_ancestor(element, identity, walker):
-    """Whether the element with runtime id `identity` contains `element`."""
+def _has_ancestor(element, identity, walker, depth=_ANCESTOR_DEPTH):
+    """Whether the element with runtime id `identity` contains `element`, at
+    most `depth` levels up."""
     return any(current.runtime_id() == identity
-               for current in _ancestors(element, _ANCESTOR_DEPTH, walker))
+               for current in _ancestors(element, depth, walker))
 
 
 def _log_hit(element, point, verdict):
@@ -1970,22 +1994,17 @@ def _walk(tree, seen):
 # characters, and `containing` is the way to the part past the cap.
 WINDOW_TEXT_LIMIT = 6000
 CONTROL_TEXT_LIMIT = 20000
+# How much of one control's text is searched for `containing`.
+_SEARCHED_TEXT = 200000
 
 # A value longer than this is shortened in a reading of the whole window, so
 # one document in an edit box does not become the reading. Read by number, it
 # is given in full.
 _LINE_VALUE_LIMIT = 200
 
-
-class WindowText:
-    """The words in a window, as lines in tree order. `cut` is True when the
-    reading stopped at its limit with more still to come."""
-
-    __slots__ = ("lines", "cut")
-
-    def __init__(self, lines, cut):
-        self.lines = lines
-        self.cut = cut
+# How far above a text to look for the control whose name it repeats: a link,
+# with a layer or two of markup between.
+_HOLDER_DEPTH = 5
 
 
 # A line break with the indentation either side of it. Web pages put markup
@@ -2006,9 +2025,21 @@ def _one_line(text, limit=None):
     return text
 
 
-def _line_for(element, budget):
-    """One element as a line of a window reading, and the name it carried.
-    The line is empty for an element with nothing to say.
+def _text_of(element, limit):
+    """(the control's text in at most `limit` characters, whether it has
+    more). One more is asked for, since the text pattern does not say that it
+    stopped, and counted as the UTF-16 units it counts in: an emoji is
+    two."""
+    words = element.text(limit + 1) or ""
+    more = len(words.encode("utf-16-le", "surrogatepass")) // 2 > limit
+    return words[:limit], more
+
+
+def _line_for(element, budget, containing=None):
+    """One element as a line of a window reading, the name it carried, and
+    whether its text goes on past `budget`. The line is empty for an element
+    with nothing to say. A long value is shortened to the part that holds
+    `containing`.
 
     A DOCUMENT IS READ ONLY WHEN IT HAS NO CHILDREN. A RichEdit box is a
     childless document, and its text pattern is the only way to its words. A
@@ -2019,23 +2050,25 @@ def _line_for(element, budget):
     if control in TEXTUAL or (control == CONTROL_DOCUMENT
                               and not element.has_children()):
         name = element.name()
-        words = _one_line(element.text(budget) or "")
+        words, more = _text_of(element, budget)
+        words = _one_line(words)
         if words and words != name.strip():
-            return (f"{name}: {words}" if name else words), name
-        return name, name
+            return (f"{name}: {words}" if name else words), name, more
+        return name, name, False
     if control not in ACTIONABLE and control != CONTROL_IMAGE:
-        return "", ""
+        return "", "", False
     name = element.name()
     value = (None if element.is_password()
              else _shown_value(element, control))
     if not name and not value:
-        return "", ""
+        return "", "", False
     line = CONTROL_TYPES.get(control, "control")
     if name:
         line += f" '{name}'"
     if value and value != name:
-        line += f", showing '{_one_line(value, _LINE_VALUE_LIMIT)}'"
-    return line, name
+        shown = shortened(_one_line(value), _LINE_VALUE_LIMIT, containing)
+        line += f", showing '{shown}'"
+    return line, name, False
 
 
 def read_text(hwnd, containing=None, limit=WINDOW_TEXT_LIMIT):
@@ -2046,40 +2079,47 @@ def read_text(hwnd, containing=None, limit=WINDOW_TEXT_LIMIT):
     a result. This is the other half.
 
     A LINK AND THE TEXT INSIDE IT ARE ONE LINE. Chromium exposes the text of a
-    link as a child carrying the same words, so a text element that repeats the
-    name of the element before it is dropped. Repeats of the whole tree, which
-    an open dropdown causes (see `_actionable`), are dropped by runtime id.
+    link as a child carrying the same words, so an element that repeats the
+    name of the one before it is dropped when that one HOLDS it. Two side by
+    side are two: a table's row of "0", "0", "5" is three cells. Repeats of the
+    whole tree, which an open dropdown causes (see `_actionable`), are dropped
+    by runtime id.
     """
-    needle = containing.casefold() if containing else None
-    lines = []
-    size = 0
-    previous = None
+    found = WindowText(limit, containing)
+    # The last element that gave a line: its name, or its line for want of
+    # one, and its runtime id.
+    previous = holder = None
     seen = set()
+    walker = None
     tree = automation().element_from_handle(hwnd)
     array = tree.find_all(automation().true_condition())
     try:
         for position in range(len(array)):
             element = array[position]
             try:
-                line, name = _line_for(element, max(limit - size, 1))
-                if not line or line == previous:
+                line, name, more = _line_for(
+                    element, _SEARCHED_TEXT if containing
+                    else max(found.room, 1), containing)
+                if not line:
                     continue
                 identity = element.runtime_id()
                 if identity is not None:
                     if identity in seen:
                         continue
                     seen.add(identity)
-                previous = name or line
-                if needle and needle not in line.casefold():
-                    continue
-                if size + len(line) > limit:
+                if line == previous and holder is not None:
+                    walker = walker or automation().raw_walker()
+                    if _has_ancestor(element, holder, walker, _HOLDER_DEPTH):
+                        continue
+                previous, holder = name or line, identity
+                room = found.add(line)
+                found.cut = found.cut or more
+                if not room:
                     log(f"read_text: stopped at {limit} characters")
-                    return WindowText(lines, cut=True)
-                lines.append(line)
-                size += len(line) + 1
+                    break
             finally:
                 element.release()
-        return WindowText(lines, cut=False)
+        return found
     finally:
         array.release()
         tree.release()
@@ -2094,11 +2134,13 @@ def _describe_whole(live):
         lines.append("It is a password field, so what is in it is not read.")
         return "\n".join(lines)
     value = _shown_value(live, control)
-    words = live.text(CONTROL_TEXT_LIMIT)
+    words, more = _text_of(live, CONTROL_TEXT_LIMIT)
     if value:
         lines.append(f"Value: {value}")
     if words and words.strip() not in ("", (value or "").strip(), name.strip()):
         lines.append(f"Text: {words}")
+    if more:
+        lines.append(CUT_SHORT)
     if len(lines) == 1:
         lines.append("It holds no text beyond its name.")
     return "\n".join(lines)

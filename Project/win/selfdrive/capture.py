@@ -449,10 +449,11 @@ def _png(width, height, bits):
 
 
 def grab(hwnd, long_edge=VISION_LONG_EDGE, grid=True, marks=(), hidden=0,
-         renumbered=False):
+         renumbered=False, cut=False):
     """A picture of a window's client area, ready to be looked at. `marks` is
     (number, box) per control to outline, the box in client coordinates.
-    `hidden` is how many were left out as covered, for the legend."""
+    `hidden` is how many were left out as covered, and `cut` whether the
+    window has more than were looked at, for the legend."""
     if not win32gui.IsWindow(hwnd):
         raise CaptureError("That window has closed.")
     if not _dpi_aware():
@@ -487,7 +488,7 @@ def grab(hwnd, long_edge=VISION_LONG_EDGE, grid=True, marks=(), hidden=0,
             return Shot(_png(out_width, out_height, bits), width, height,
                         scale, ruler, source, marked=len(marks),
                         hidden=hidden, title=win32gui.GetWindowText(hwnd),
-                        renumbered=renumbered)
+                        renumbered=renumbered, cut=cut)
         finally:
             canvas.close()
     raise CaptureError(

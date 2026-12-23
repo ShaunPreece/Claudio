@@ -190,7 +190,8 @@ def open_mic(cutter, **callbacks):
 
     mic = OpenMic(cutter, callbacks.get("started", lambda: None),
                   callbacks.get("heard", lambda _s: None),
-                  callbacks.get("lost", lambda _m: None))
+                  callbacks.get("lost", lambda _m: None),
+                  on_ended=callbacks.get("ended"))
     mic._blocks = queue.Queue()
     mic._thread = threading.Thread(target=mic._run, daemon=True)
     mic._thread.start()
@@ -213,14 +214,9 @@ def test_events_reach_their_callbacks_off_the_audio_thread():
 
 
 def test_speech_that_leaves_nothing_is_only_reported_ended():
-    from voice.recorder import OpenMic
-
     got = []
-    mic = OpenMic(FakeCutter([(ENDED, None)]), lambda: None, got.append,
-                  lambda _m: None, on_ended=lambda: got.append("ended"))
-    mic._blocks = queue.Queue()
-    mic._thread = threading.Thread(target=mic._run, daemon=True)
-    mic._thread.start()
+    mic = open_mic(FakeCutter([(ENDED, None)]), heard=got.append,
+                   ended=lambda: got.append("ended"))
     mic._on_audio(np.zeros((BLOCK, 1), dtype=np.float32), BLOCK, None, None)
     assert settle(lambda: got)
     mic.stop()
@@ -238,10 +234,7 @@ def test_a_microphone_that_goes_silent_is_reported_lost(monkeypatch):
     mic.stop()
 
 
-def test_stopping_is_not_reported_as_lost(monkeypatch):
-    from voice.recorder import OpenMic
-
-    monkeypatch.setattr(OpenMic, "STALLED_S", 0.05)
+def test_stopping_is_not_reported_as_lost():
     lost = []
     mic = open_mic(FakeCutter([]), lost=lost.append)
     mic.stop()

@@ -19,6 +19,10 @@ import pytest
 windows_only = pytest.mark.skipif(sys.platform != "win32",
                                   reason="Windows behaviour")
 
+# For a test of the double taps (`voice.keys`).
+double_taps = pytest.mark.skipif(sys.platform == "darwin",
+                                 reason="a Mac offers key combinations only")
+
 PROJECT = os.path.abspath(os.path.join(os.path.dirname(__file__), "..", "Project"))
 
 
@@ -316,10 +320,11 @@ class FakeGate:
     """A gate that gives every step the same answer and never pauses."""
 
     def __init__(self, answer=None):
-        from selfdrive import choices as hk
+        from selfdrive import choices
 
-        self.answer = hk.CONTINUE if answer is None else answer
+        self.answer = choices.CONTINUE if answer is None else answer
         self.paused_by = None
+        self.pauses = 0
 
     def ask(self, description, always=False):
         return self.answer
@@ -328,7 +333,7 @@ class FakeGate:
         pass
 
     def announce_step(self, description):
-        pass
+        return True
 
     def paused(self):
         return False
@@ -425,6 +430,9 @@ class FakeAutomation:
 
     def __init__(self, by_handle):
         self.by_handle = by_handle
+
+    def raw_walker(self):
+        return None
 
     def element_from_handle(self, hwnd):
         return self.by_handle[hwnd]
@@ -559,3 +567,15 @@ def peer_process(script):
     finally:
         proc.stdin.close()
         proc.wait(timeout=10)
+
+
+def control_list(*items, **asked):
+    """`items`, each a control read in full, gathered as a window's walk
+    gathers them. `asked` is what `selfdrive.reading.Controls` takes."""
+    from selfdrive.reading import Controls
+
+    found = Controls(**asked)
+    for item in items:
+        if found.number(item.control, item.name, item.identity, item.popup):
+            found.add(item)
+    return found

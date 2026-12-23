@@ -10,8 +10,7 @@ import time
 
 import pytest
 
-from helpers import Clock, QuietChannel, bare_run, settle
-from selfdrive import choices as hk
+from helpers import Clock, FakeGate, QuietChannel, bare_run, settle
 from selfdrive import system
 from selfdrive.channel import MOVED, ActionResult
 from selfdrive.narrator import Aborted
@@ -142,22 +141,21 @@ def test_a_listener_with_no_audio_never_hears_anything():
     assert listener.last_sound == began
 
 
-class Gate:
+class Gate(FakeGate):
     def __init__(self, log):
+        super().__init__()
         self.log = log
 
     def ask(self, description, always=False):
         self.log.append("ask")
-        return hk.CONTINUE
+        return self.answer
 
     def hold(self, description=None):
         self.log.append("hold")
 
     def announce_step(self, description):
         self.log.append("announced")
-
-    def aborted(self):
-        return False
+        return True
 
 
 def _run(log, waiting):

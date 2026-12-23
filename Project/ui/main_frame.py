@@ -326,6 +326,11 @@ def _apply_drive_settings(drive, dlg):
         drive.finish()
 
 
+# Said when Claude has stopped by itself. The conversation is the folder's
+# newest, so continuing the last one reopens it.
+CARRY_ON = (f"To carry on with this conversation, press {SHORTCUT_KEY} "
+            "Shift C.")
+
 ROLE_PROJECT = "project"
 ROLE_LAUNCHER = "launcher"
 ROLE_ASSISTANT = "assistant"
@@ -561,8 +566,11 @@ class MainFrame(wx.Frame):
                      allowed_always=()):
         """Create and start this window's engine. Callbacks come back on a
         background thread."""
-        self.engine = Engine(
-            on_event=self._on_engine_event,
+        engine = self.engine = Engine(
+            # A replaced engine goes on reading while its background tasks are
+            # stopped, so each event names the engine it came from.
+            on_event=lambda event: wx.CallAfter(self._on_engine_event,
+                                                engine, event),
             permission_handler=self._permission_handler,
             elicitation_handler=self._elicitation_handler,
             cwd=self.cwd,
@@ -1176,7 +1184,9 @@ class MainFrame(wx.Frame):
     def _announce_queued(self):
         # Not echoed to the transcript: it has not been sent yet.
         n = len(self._send_queue)
-        if n <= 1:
+        if self.engine and self.engine.stopped:
+            msg = f"Message queued, but Claude has stopped. {CARRY_ON}"
+        elif n <= 1:
             msg = "Message queued. It will be sent when Claude is ready."
         else:
             msg = f"Message queued. {n} messages waiting."
@@ -1402,8 +1412,24 @@ class MainFrame(wx.Frame):
 
     # ---- engine events ---------------------------------------------------
 
-    def _on_engine_event(self, event):
-        wx.CallAfter(self.apply_event, event)
+    def _on_engine_event(self, engine, event):
+        if engine is self.engine:
+            self.apply_event(event)
+
+    def drop_engine(self):
+        """Shut this window's Claude down. Nothing it still reports is heard
+        (`_on_engine_event`), the end of a turn included, so a turn under way
+        is ended here."""
+        if not self.engine:
+            return
+        self.engine.shutdown()
+        self.engine = None
+        in_turn = self._turn_start is not None
+        self._end_turn()
+        if in_turn:
+            # An update question held for the reply, once whatever this is
+            # part of has finished.
+            wx.CallAfter(self.app_updates.ask_waiting)
 
     def apply_event(self, event: ev.EngineEvent):
         if self.history.defer(event):
@@ -1471,6 +1497,9 @@ class MainFrame(wx.Frame):
             case ev.PermissionModeRefused(mode, now, reason):
                 sounds.play("error")
                 self.models.mode_refused(mode, now, reason)
+            case ev.ModelRefused(model, now, replaced, reason):
+                sounds.play("error")
+                self.models.model_refused(model, now, replaced, reason)
             case ev.RateLimit(raw):
                 self.usage.note_plan(raw)
             case ev.TurnResult():
@@ -1479,6 +1508,12 @@ class MainFrame(wx.Frame):
                 sounds.play("error")
                 self.append("Error", message)
                 self.set_status("Error, see conversation")
+            case ev.Stopped(reason):
+                sounds.play("error")
+                because = f": {reason.rstrip('.')}" if reason else ""
+                self.alert(f"Claude has stopped{because}. {CARRY_ON}",
+                           "Error")
+                self.set_status("Claude has stopped")
             case ev.StartupTimeout():
                 self._offer_config_free_restart()
             case ev.CliShimBlocked(path):
@@ -1503,35 +1538,43 @@ class MainFrame(wx.Frame):
         self.remote.on_ready()
 
     def _on_busy(self, busy):
-        if self.voice:
-            # First: a spoken prompt queued behind an interrupted turn is
-            # drained below, and must find the interruption already over.
-            self.voice.on_busy(busy)
-        self.transcript.set_busy(busy)
-        if busy and self._drive is not None:
-            self._drive.turn_began()
-        if self._drive_active():
-            if busy:
-                self._drive.set_busy(True)
-            else:
-                # The turn is over, so the machine goes back: handback spoken,
-                # focus restored, watcher stopped. The drive stays open, so a
-                # follow-up keeps its target.
-                self._drive.notify_turn_ended()
-        if busy:
-            self._got_reply = False
-            self._reply_parts = []
-            sounds.play("working")
-            self._start_activity_timer()
-        else:
-            self._stop_activity_timer()
+        if not busy:
+            self._end_turn()
             self.usage.refresh_context()
-            self.usage.turn_ended()
-            self.tasks.end_turn()
             self.send_waiting()
             # An update question waits for a reply to finish, since
             # installing would end it.
             self.app_updates.ask_waiting()
+            return
+        if self.voice:
+            self.voice.on_busy(True)
+        self.models.turn_began()
+        self.transcript.set_busy(True)
+        if self._drive is not None:
+            self._drive.turn_began()
+        if self._drive_active():
+            self._drive.set_busy(True)
+        self._got_reply = False
+        self._reply_parts = []
+        sounds.play("working")
+        self._start_activity_timer()
+
+    def _end_turn(self):
+        """Put everything that follows a turn back to rest. Harmless with no
+        turn under way."""
+        if self.voice:
+            # First: a spoken prompt queued behind an interrupted turn is
+            # sent next, and must find the interruption already over.
+            self.voice.on_busy(False)
+        self.transcript.set_busy(False)
+        if self._turn_start is not None and self._drive_active():
+            # The turn is over, so the machine goes back: handback spoken,
+            # focus restored, watcher stopped. The drive stays open, so a
+            # follow-up keeps its target.
+            self._drive.notify_turn_ended()
+        self._stop_activity_timer()
+        self.usage.turn_ended()
+        self.tasks.end_turn()
 
     def _on_assistant_text(self, text, idle):
         self._got_reply = True
@@ -2140,9 +2183,7 @@ class MainFrame(wx.Frame):
         install is the wrong default. Normal npm installs never get here,
         because `claude doctor` names the real path."""
         # The failed engine still owns a background loop.
-        if self.engine:
-            self.engine.shutdown()
-            self.engine = None
+        self.drop_engine()
         if self._shim_fix_offered:
             return
         self._shim_fix_offered = True
@@ -2569,23 +2610,40 @@ class MainFrame(wx.Frame):
                 text += ("\n\nRemote Control stays on. On your phone, the new "
                          "conversation continues in the same entry, after "
                          "the earlier messages.")
-            dlg = wx.MessageDialog(
-                self,
-                text + "\n\nThis one stays saved and can be resumed from the "
-                "Sessions menu.",
-                "New conversation",
-                # Enter must not stop a reply under way.
-                wx.YES_NO | wx.ICON_QUESTION | (wx.NO_DEFAULT if busy else 0),
-            )
-            dlg.SetYesNoLabels("&Start new", "&Cancel")
-            try:
-                confirmed = dlg.ShowModal() == wx.ID_YES
-            finally:
-                dlg.Destroy()
-            if not confirmed:
-                self.transcript.focus_input()
+            if not self._may_leave(text, "New conversation", "&Start new",
+                                   busy):
                 return
         self.new_conversation()
+
+    def _may_leave(self, question, title, yes, busy):
+        """Ask before this conversation gives way to another. On No, focus
+        goes back to the message box."""
+        dlg = wx.MessageDialog(
+            self,
+            question + "\n\nThis one stays saved and can be resumed from the "
+            "Sessions menu.",
+            title,
+            # Enter must not stop a reply under way.
+            wx.YES_NO | wx.ICON_QUESTION | (wx.NO_DEFAULT if busy else 0),
+        )
+        dlg.SetYesNoLabels(yes, "&Cancel")
+        try:
+            confirmed = dlg.ShowModal() == wx.ID_YES
+        finally:
+            dlg.Destroy()
+        if not confirmed:
+            self.transcript.focus_input()
+        return confirmed
+
+    def _may_resume(self, title):
+        """Ask before resuming another conversation ends a reply under way,
+        since one stray key would do it. With Claude idle nothing is lost, so
+        nothing is asked."""
+        if not (self.engine and self.engine.is_busy()):
+            return True
+        return self._may_leave(
+            "Claude is still working. Stop and open the other conversation?",
+            title, "&Stop and open", busy=True)
 
     def new_conversation(self):
         """A fresh session in the same folder, which clears context as /clear
@@ -2603,7 +2661,7 @@ class MainFrame(wx.Frame):
         resume_trace.begin("continue last conversation")
         sessions = self._list_sessions("Continue last conversation")
         resume_trace.mark(f"{len(sessions)} sessions listed")
-        if sessions:
+        if sessions and self._may_resume("Continue last conversation"):
             self.restart_engine(resume=sessions[0].session_id)
 
     def _on_resume_pick(self, _event=None):
@@ -2616,7 +2674,7 @@ class MainFrame(wx.Frame):
         try:
             if dlg.ShowModal() == wx.ID_OK:
                 info = dlg.get_selected()
-                if info:
+                if info and self._may_resume("Resume a conversation"):
                     # The clock restarts at the choice: the time before it is
                     # the user reading the list, which is theirs to spend.
                     resume_trace.begin("resume a conversation, chosen")
@@ -2668,8 +2726,13 @@ class MainFrame(wx.Frame):
                 if self.engine and resume and resume == self.session_id
                 else ())
         if self.engine:
-            self.engine.shutdown()
+            self.drop_engine()
             resume_trace.mark("old engine shut down")
+        # A welcome held for the engine just dropped is not said over what
+        # comes next.
+        self._welcome_msg = None
+        self._welcome_lead = ""
+        self._mode_refused_at_start = None
         self.cwd = cwd
         self.refresh_title()
 

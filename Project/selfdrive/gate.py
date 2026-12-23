@@ -41,6 +41,9 @@ class Gate:
         # SET means running; cleared by a pause.
         self._running = threading.Event()
         self._running.set()
+        # How many times the run has been paused, for telling that a pause
+        # came during something, even one already over.
+        self.pauses = 0
         # Cleared while the run's opening block is being spoken. The prompt is
         # sent before the opening, so the model thinks during it, but an ACTION
         # there would land a page load between two lines and the reader would
@@ -180,6 +183,7 @@ class Gate:
         if (self._aborted.is_set() or not self._running.is_set()
                 or self._asking is not None):
             return False
+        self.pauses += 1
         self._running.clear()
         self.paused_by = what
         _log(f"gate: paused by {what}")
@@ -251,18 +255,26 @@ class Gate:
 
     def announce_step(self, description):
         """Say what is about to be done, without asking, and return once it has
-        been heard.
+        been heard: True, or False when a pause cut it short, once the run
+        carries on.
+
+        A PAUSED STEP'S LINE IS NOT SAID AGAIN: the step was planned before
+        the pause and is refused after it (`Run._paused_during`), and the user
+        would hear a step that never happens. One cut short by the user
+        talking is still to be done, so it is.
 
         EVERY MODE HEARS THE LINE OUT, unattended too. Acting as the line starts
         saves about two seconds a step, but the target app's own speech then
         talks over the rest of the line.
         """
         text = narrator.as_intent(description)
-        self._narrator.announce(text, cue=narrator.CUE_STEP, interrupt=True)
-        if not self._running.is_set() or not self._not_speaking.is_set():
-            # Paused, or the user started talking, while it was being said,
-            # either of which cut it short: hold the step, and say it again
-            # once the run carries on.
-            self.hold(description)
+        pauses = self.pauses
+        while True:
             self._narrator.announce(text, cue=narrator.CUE_STEP,
                                     interrupt=True)
+            talking = not self._not_speaking.is_set()
+            if self.pauses == pauses and not talking:
+                return True
+            self.hold(description)
+            if self.pauses != pauses:
+                return False

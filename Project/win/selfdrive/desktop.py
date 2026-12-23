@@ -143,13 +143,12 @@ class DesktopChannel(Channel):
                 f"within can only be {' or '.join(SCOPES)}, not "
                 f"'{within}'.")
         try:
-            found = self._read_resumed(hwnd)
+            found = self._read_resumed(hwnd, within, containing)
         except uia.UiaError as exc:
             raise ChannelError(f"Could not read the window: {exc}")
-        self._numbered[hwnd] = {item.index: item.signature for item in found}
-        scope = uia.scope_in(hwnd, within) if within and found else None
-        return reading.describe(win32gui.GetWindowText(hwnd), found, scope,
-                                within, containing, _NOTHING_READABLE)
+        self._numbered[hwnd] = found.signatures
+        return reading.describe(win32gui.GetWindowText(hwnd), found, within,
+                                _NOTHING_READABLE)
 
     def listen(self, target):
         """Listening is reading, so a rehearsal does it for real."""
@@ -273,21 +272,25 @@ class DesktopChannel(Channel):
                             found.cut, containing)
 
     @staticmethod
-    def _read_resumed(hwnd):
+    def _read_resumed(hwnd, within=None, containing=None):
         """Read the window, giving a Store app in front time to resume.
 
         Only a Store frame that is IN FRONT is waited for. Behind, it stays
         suspended however long it is given; and an app that draws its own
         controls reads empty for good, so waiting on it would slow every look.
         """
-        found = uia.read_window(hwnd)
-        if (found or win32gui.GetClassName(hwnd) != _STORE_FRAME
+        def read():
+            scope = uia.scope_in(hwnd, within) if within else None
+            return uia.read_window(hwnd, scope, containing)
+
+        found = read()
+        if (found.signatures or win32gui.GetClassName(hwnd) != _STORE_FRAME
                 or win32gui.GetForegroundWindow() != hwnd):
             return found
         deadline = time.monotonic() + _RESUME_FOR
-        while not found and time.monotonic() < deadline:
+        while not found.signatures and time.monotonic() < deadline:
             time.sleep(_RESUME_POLL)
-            found = uia.read_window(hwnd)
+            found = read()
         return found
 
     def see(self, target, grid=True):
@@ -297,27 +300,23 @@ class DesktopChannel(Channel):
         number from the last look means, the picture says so, or a number
         remembered from the look presses a different control."""
         hwnd = self._hwnd(target)
-        marks = ()
-        hidden = 0
+        found = reading.Controls()
         renumbered = False
         if grid:
             try:
-                placed = uia.boxes(hwnd, hit_test=in_front(hwnd))
+                found = uia.boxes(hwnd, hit_test=in_front(hwnd))
             except (uia.UiaError, OSError) as exc:
                 _log(f"see: no outlines, the tree could not be read: {exc}")
-                placed = []
-            if placed:
-                numbered = {index: signature
-                            for index, signature, _box, _hidden in placed}
-                last = self._numbered.get(hwnd)
-                renumbered = last is not None and last != numbered
-                self._numbered[hwnd] = numbered
-                marks = [(index, box) for index, _signature, box, _hidden
-                         in placed if box is not None]
-                hidden = sum(1 for *_rest, covered in placed if covered)
+            if found:
+                renumbered = found.renumbers(self._numbered.get(hwnd))
+                self._numbered[hwnd] = found.signatures
         try:
-            return capture.grab(hwnd, grid=grid, marks=marks, hidden=hidden,
-                                renumbered=renumbered)
+            return capture.grab(
+                hwnd, grid=grid,
+                marks=[(item.index, item.box) for item in found
+                       if item.box is not None],
+                hidden=sum(item.covered for item in found),
+                renumbered=renumbered, cut=found.cut)
         except capture.CaptureError as exc:
             raise ChannelError(str(exc))
 

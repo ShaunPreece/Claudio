@@ -172,16 +172,18 @@ class DesktopChannel(Channel):
             raise ChannelError(
                 f"within can only be {' or '.join(SCOPES)}, not "
                 f"'{within}'.")
+        scope = (ax.scope_in(window.element, window.app, within)
+                 if within else None)
         try:
-            found = ax.read_window(window.element, window.app)
+            found = ax.read_window(window.element, window.app, scope,
+                                   containing)
         except ax.AxError as exc:
             raise ChannelError(f"Could not read the window: {exc}")
-        self._numbered[target.key] = {item.index: item.signature
-                                      for item in found}
-        scope = (ax.scope_in(window.element, window.app, within)
-                 if within and found else None)
-        return reading.describe(self.title_of(target), found, scope, within,
-                                containing, _NOTHING_READABLE)
+        if found.cut:
+            _log(f"look: cut at {len(found)} controls")
+        self._numbered[target.key] = found.signatures
+        return reading.describe(self.title_of(target), found, within,
+                                _NOTHING_READABLE)
 
     def see(self, target, grid=True):
         """With the grid, the controls the tree can place are outlined with
@@ -193,24 +195,24 @@ class DesktopChannel(Channel):
         if frame is None:
             raise ChannelError("The window's position cannot be read, so it "
                                "cannot be photographed.")
-        marks = ()
+        found = reading.Controls()
         renumbered = False
         if grid:
             try:
                 found = ax.read_window(window.element, window.app)
             except ax.AxError as exc:
                 _log(f"see: no outlines, the tree could not be read: {exc}")
-                found = []
+            if found.cut:
+                _log(f"see: cut at {len(found)} controls")
             if found:
-                numbered = {item.index: item.signature for item in found}
-                last = self._numbered.get(target.key)
-                renumbered = last is not None and last != numbered
-                self._numbered[target.key] = numbered
-                marks = [(item.index, item.box) for item in found
-                         if item.box is not None]
+                renumbered = found.renumbers(self._numbered.get(target.key))
+                self._numbered[target.key] = found.signatures
         try:
-            return capture.grab(window.pid, frame, self.title_of(target),
-                                grid=grid, marks=marks, renumbered=renumbered)
+            return capture.grab(
+                window.pid, frame, self.title_of(target), grid=grid,
+                marks=[(item.index, item.box) for item in found
+                       if item.box is not None],
+                renumbered=renumbered, cut=found.cut)
         except capture.CaptureError as exc:
             raise ChannelError(str(exc))
 

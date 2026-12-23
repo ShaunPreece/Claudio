@@ -2,20 +2,13 @@
 modifier checkboxes and a key list, and is checked before anything is saved.
 Built hidden: nothing is shown and focus does not move."""
 
-import sys
-
 import pytest
 
 
 wx = pytest.importorskip("wx")
 
+from helpers import double_taps  # noqa: E402
 from voice import keys  # noqa: E402
-
-
-# The double taps are Windows' alone: a Mac offers key combinations only
-# (`voice.keys`).
-double_taps = pytest.mark.skipif(sys.platform == "darwin",
-                                 reason="a Mac offers key combinations only")
 
 
 # Each modifier's name on this system: Alt is Option on a Mac.
@@ -159,6 +152,36 @@ def test_a_lock_key_the_same_as_the_voice_key_is_refused(dialog, monkeypatch):
     assert dialog.said and "already the voice key" in dialog.said[0]
     assert dialog.lock_key == keys.LOCK_DEFAULT
     assert dialog.voice_key == keys.DEFAULT
+
+
+def test_swapping_the_two_keys_is_not_a_clash_with_another_program(
+        dialog, monkeypatch):
+    """The background Claudio holds both, so the system reports each as
+    taken."""
+    from voice import trigger
+
+    monkeypatch.setattr(trigger, "probe", lambda voice_key, role: "taken")
+    first = keys.VoiceKey(keys.COMBINATION, ("ctrl", "alt"), "F8")
+    second = keys.VoiceKey(keys.COMBINATION, ("ctrl", "alt"), "F9")
+    dialog.voice_key, dialog.lock_key = first, second
+    choose(dialog, keys.COMBINATION, second.mods, second.key)
+    choose_lock(dialog, keys.COMBINATION, first.mods, first.key)
+    save(dialog)
+    assert dialog.said == []
+    assert (dialog.voice_key, dialog.lock_key) == (second, first)
+
+
+def test_a_mac_names_its_keys_as_its_keyboard_does(monkeypatch):
+    delete = keys.VoiceKey(keys.COMBINATION, ("ctrl",), "Delete")
+    monkeypatch.setattr(keys, "_MAC", False)
+    assert delete.label() == "Control+Delete"
+    monkeypatch.setattr(keys, "_MAC", True)
+    # What a Mac calls Delete is Backspace, and is saved as that.
+    assert delete.label() == "Control+Forward Delete"
+    assert keys.key_label("Backspace") == "Delete"
+    assert keys.key_label("Enter") == "Return"
+    assert len({keys.key_label(n) for n in keys.KEY_NAMES}) == \
+        len(keys.KEY_NAMES)
 
 
 def test_a_taken_lock_combination_is_refused_in_its_own_words(dialog,

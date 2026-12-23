@@ -153,6 +153,12 @@ def test_a_wait_given_up_puts_it_off(run):
     assert shown[-1] == "stopped watching"
 
 
+def test_skip_pressed_just_after_it_was_switched_on_counts_as_given(run):
+    result, _shown = run([step("accessibility", True, in_settings=True)],
+                         wx.ID_OK, wx.ID_CANCEL)
+    assert result == {"done": ["accessibility done."], "later": []}
+
+
 def test_every_step_shown_is_marked_offered(run):
     offered = []
     first = step("accessibility")

@@ -28,7 +28,7 @@ SHELL_PROCESSES = frozenset({
     "dock", "loginwindow", "systemuiserver", "controlcenter",
     "notificationcenter", "spotlight"})
 
-# How long `_take_front` may take, and is then given to make the app active.
+# How long `_take_front` may take, and an app is then given to be in front.
 _TAKE_WAIT = 1.0
 _TAKE_POLL = 0.05
 
@@ -38,6 +38,10 @@ def _app(pid):
 
 
 def front_window():
+    """NSWorkspace keeps this up to date on the main thread, so a caller on
+    another thread that must not be told of the app in front a moment ago
+    asks through `main_thread.on_main`. Not done here: a caller can be a key
+    tap's thread, which must not wait for the main thread."""
     app = NSWorkspace.sharedWorkspace().frontmostApplication()
     if app is None:
         return None
@@ -120,11 +124,18 @@ def windows_of(executable):
 
 
 def bring_forward(handle):
+    """Activation, then the accessibility API when that is refused: since
+    macOS 14 activating another app is ignored unless the caller is in front,
+    which the background Claudio never is, and its answer does not say so."""
     if handle == os.getpid():
         return _activate_self(None)
     app = _app(handle)
-    return bool(app is not None
-                and app.activateWithOptions_(NSApplicationActivateAllWindows))
+    if app is None:
+        return False
+    app.activateWithOptions_(NSApplicationActivateAllWindows)
+    if not app.isActive():
+        _take_front(handle)
+    return _comes_to(app.isActive)
 
 
 def raise_window(handle):
@@ -141,8 +152,8 @@ def _activate_self(window):
         if window:
             window.Raise()
         if not _is_active():
-            threading.Thread(target=_take_front, name="take-front",
-                             daemon=True).start()
+            threading.Thread(target=_take_front, args=(os.getpid(),),
+                             name="take-front", daemon=True).start()
         return _is_active()
 
     def on_ui_thread():
@@ -163,10 +174,15 @@ def take_front():
     app's own main thread, so made from it, it waits out the timeout."""
     if _is_active():
         return True
-    _take_front()
+    _take_front(os.getpid())
+    return _comes_to(_is_active)
+
+
+def _comes_to(active):
+    """Whether `active()` is true within `_TAKE_WAIT`."""
     deadline = time.monotonic() + _TAKE_WAIT
     while time.monotonic() < deadline:
-        if _is_active():
+        if active():
             return True
         time.sleep(_TAKE_POLL)
     return False
@@ -176,15 +192,15 @@ def _is_active():
     return bool(NSApplication.sharedApplication().isActive())
 
 
-def _take_front():
-    """Make this app frontmost through the accessibility API. Unlike
+def _take_front(pid):
+    """Make an app frontmost through the accessibility API. Unlike
     `_request_front`, macOS does not let the app in front refuse it. Needs
     the Accessibility permission, which Self Drive and the voice's VoiceOver
     silencing already ask for; without it the call fails and is logged."""
     import ApplicationServices as ax
 
     try:
-        app = ax.AXUIElementCreateApplication(os.getpid())
+        app = ax.AXUIElementCreateApplication(pid)
         ax.AXUIElementSetMessagingTimeout(app, _TAKE_WAIT)
         error = ax.AXUIElementSetAttributeValue(app, "AXFrontmost", True)
     except Exception as exc:

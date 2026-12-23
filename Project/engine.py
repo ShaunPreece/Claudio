@@ -297,10 +297,18 @@ class Engine:
 
         self.loop = None
         self.client = None
-        # True from the end of `client.connect()` until shutdown. `client` is
-        # set before connect, and the SDK's `query` raises until connect has
-        # started the CLI, so `send` checks this rather than `client`.
+        # True from the end of `client.connect()` until shutdown, or until the
+        # CLI stops. `client` is set before connect, and every SDK call raises
+        # until connect has started the CLI, so what is sent to it checks this
+        # rather than `client`.
         self._connected = False
+        # Whether the CLI has gone without being asked to.
+        self.stopped = False
+        # Held while the mode, model or effort is chosen, and while
+        # connecting ends: a choice made in between is then either sent by the
+        # one who made it or found by `_changed_since`, never both or neither.
+        # Reentrant, since `_note_cli_mode` reports out through on_event.
+        self._choices = threading.RLock()
         self._busy = False
         # Mid-turn injection bookkeeping (see _send and _adopt_continuation).
         # _injected_in_turn: a prompt was written into the turn in flight, so
@@ -324,6 +332,11 @@ class Engine:
         # The mode the CLI last confirmed it is in, which a refused change
         # goes back to.
         self._cli_mode = self._permission_mode
+        # The model last taken by the CLI, for the same reason.
+        self._cli_model = self._model
+        # Whether the user has been told, since the last turn began, that a
+        # message could not be read.
+        self._unread_said = False
         # The model the user's configuration names, or None when it names none
         # (see _read_configured_model).
         self._configured_model = None
@@ -462,29 +475,34 @@ class Engine:
 
     async def _connect(self):
         try:
+            # Read before the options are, so a choice made in between counts
+            # as made since.
+            launched = self._permission_mode, self._model, self._effort
+            self._cli_mode, self._cli_model, _ = launched
             options = self._build_options()
             self._cli_path = options.cli_path
-            self._cli_mode = self._permission_mode
             self.client = ClaudeSDKClient(options)
             await self.client.connect()
             self._take_elicitations()
             # Before `_connected`, so no prompt can be sent while it waits.
             self._configured_model = await self._read_configured_model()
-            self._connected = not self._shutting_down
+            info = await self._server_info()
+            with self._choices:
+                self._connected = not self._shutting_down
+                # Before `Ready`, so the welcome spoken at ready can name the
+                # concrete model and the mode the CLI actually started in.
+                # Settings or policy can refuse the mode asked for (Auto
+                # disabled): the CLI then starts in Manual.
+                held = self._changed_since(
+                    *launched, info.get("current_permission_mode"))
             self._log_event("connect", ok=True, resume=self.resume,
                             model=self._model, effort=self._effort,
                             cwd=str(self.cwd))
             # The reader starts BEFORE `Ready`, so no message slips past unread.
             if self._reader_task is None:
                 self._reader_task = self.loop.create_task(self._reader())
-            # Before `Ready`, so the welcome spoken at ready can name the
-            # concrete model and the mode the CLI actually started in. Settings
-            # or policy can refuse the mode asked for (Auto disabled): the CLI
-            # then starts in Manual, and its status message saying so is read
-            # only after `Ready`, since get_server_info returns the cached
-            # initialize response without yielding to the reader.
-            info = await self._server_info()
-            self._note_cli_mode(info.get("current_permission_mode"))
+            for change in held:
+                await change
             self.on_event(ev.Models(_list_of(info, "models"),
                                     self._configured_model))
             self.on_event(ev.Commands(_list_of(info, "commands")))
@@ -502,6 +520,24 @@ class Engine:
                     self.on_event(ev.CliShimBlocked(str(self._cli_path)))
                 elif not self.skip_user_config:
                     self.on_event(ev.StartupTimeout())
+
+    def _changed_since(self, mode, model, effort, started_in):
+        """The changes to send for what was chosen since the CLI was launched
+        with `mode`, `model` and `effort`, as coroutines. Nothing could be
+        sent while it was starting. `started_in` is the mode it reports
+        starting in, reported on when no other has been chosen since."""
+        changes = []
+        if self._permission_mode == mode:
+            self._note_cli_mode(started_in)
+        else:
+            self._cli_mode = started_in or mode
+            self._mode_requests.append(self._permission_mode)
+            changes.append(self._apply_permission_mode(self._permission_mode))
+        if self._model != model:
+            changes.append(self._apply_model(self._model))
+        if self._effort != effort:
+            changes.append(self._apply_effort(self._effort))
+        return changes
 
     async def _server_info(self):
         """The CLI's initialize response, or {} if it cannot be had. Its
@@ -767,6 +803,7 @@ class Engine:
         self._turn += 1
         self._seq = 0
         self._turn_had_content = False
+        self._unread_said = False
         self.on_event(ev.Busy(True))
         # Field 0 of the status bar is a STATE word, so it reads the
         # same whoever is looking: Ready, or Working.
@@ -774,78 +811,105 @@ class Engine:
 
     async def _reader(self):
         """The single message pump for the session, running until disconnect.
-        A ResultMessage clears busy if a user turn was waiting on it; reading
-        never pauses between turns, so nothing is left buffered.
+        Reading never pauses between turns, so nothing is left buffered.
 
         THE RAW STREAM, parsed here: the SDK's public `receive_messages`
         drops `command_lifecycle`, the only sign a phone prompt started."""
+        reason = ""
         try:
             async for raw in self.client._query.receive_messages():
-                if raw.get("type") == "command_lifecycle":
-                    self._on_command_lifecycle(raw)
-                    continue
-                msg = parse_message(raw)
-                if msg is None:
-                    self._log_event("msg_unparsed", type=raw.get("type"),
-                                    subtype=raw.get("subtype"),
-                                    keys=sorted(raw))
-                    continue
-                if isinstance(msg, StreamEvent):
-                    # Not counted or logged: a reply arrives as hundreds of
-                    # these, and the complete message follows them anyway.
-                    self._on_stream_event(msg)
-                    continue
-                self._note_prompt(msg)
-                self._adopt_continuation(msg)
-                self._seq += 1
-                # idle: no user turn is waiting on this message, e.g. a
-                # background task finishing. It is shown live but takes no
-                # focus and fires no end-of-turn cue.
-                idle = not self._busy
-                command = _local_command(raw)
-                self._log_message(self._turn, self._seq, msg, idle=idle,
-                                  command=command)
-                self._handle_message(msg, idle=idle, command=command)
-                if isinstance(msg, AssistantMessage) and not idle:
-                    self._turn_had_content = True
-                if isinstance(msg, ResultMessage):
-                    self._seq = 0
-                    # A continuation turn is expected when either:
-                    # - a prompt was injected into this turn, and the CLI may
-                    #   answer it in a new turn rather than having folded it in;
-                    # - a solicited turn ended without speaking, so this result
-                    #   closed an earlier CLI turn and our prompt is unanswered.
-                    #   Nothing else re-arms that case, and the phase slip is
-                    #   then permanent. An idle result closes a turn we never
-                    #   owned, and arming on it would announce the next
-                    #   background segment as a reply.
-                    # Both flags clear here, so an ordinary turn never arms.
-                    expect_continuation = self._injected_in_turn or (
-                        not idle and not self._turn_had_content
-                    )
-                    self._continuation_deadline = (
-                        time.monotonic() + CONTINUATION_GRACE_SECONDS
-                        if expect_continuation
-                        else 0.0
-                    )
-                    self._log_event("turn_end", turn=self._turn, idle=idle,
-                                    injected=self._injected_in_turn,
-                                    spoke=self._turn_had_content,
-                                    armed=expect_continuation)
-                    self._injected_in_turn = False
-                    self._turn_had_content = False
-                    self._clear_busy_if_set()
+                try:
+                    self._read_message(raw)
+                except Exception as exc:
+                    self._message_unread(raw, exc)
         except Exception as exc:
-            # A stream closing during shutdown is expected, not a fault.
-            if not self._shutting_down:
-                self._log_event("reader_error", error=str(exc))
-                self.on_event(ev.Error(str(exc)))
+            reason = str(exc) or type(exc).__name__
+        # A stream closing during shutdown is expected, not a fault.
+        if self._shutting_down:
             self._clear_busy_if_set()
             return
-        # A stream ending outside shutdown (the CLI exiting mid-turn) would
-        # otherwise strand the UI as "working" for good.
-        if not self._shutting_down:
-            self._log_event("reader_end")
+        self._log_event("reader_end", error=reason)
+        self._connected = False
+        self.stopped = True
+        # Or the CLI exiting mid-turn strands the window as "working".
+        self._clear_busy_if_set()
+        self.on_event(ev.Stopped(reason))
+
+    def _message_unread(self, raw, exc):
+        """One message could not be parsed or handled. Reading goes on, or
+        the rest of the session would be lost with it."""
+        self._log_event("msg_error", type=raw.get("type"),
+                        subtype=raw.get("subtype"),
+                        error=f"{type(exc).__name__}: {exc}")
+        # Once a turn: whatever is wrong with one message is likely to be
+        # wrong with the ones like it.
+        if not self._unread_said:
+            self._unread_said = True
+            self.on_event(ev.Error(
+                "A message from Claude Code could not be read, so something "
+                "may be missing here."))
+        if raw.get("type") == "result":
+            # Unreadable or not, it ends the turn.
+            self._finish_turn(idle=not self._busy)
+
+    def _read_message(self, raw):
+        if raw.get("type") == "command_lifecycle":
+            self._on_command_lifecycle(raw)
+            return
+        msg = parse_message(raw)
+        if msg is None:
+            self._log_event("msg_unparsed", type=raw.get("type"),
+                            subtype=raw.get("subtype"),
+                            keys=sorted(raw))
+            return
+        if isinstance(msg, StreamEvent):
+            # Not counted or logged: a reply arrives as hundreds of
+            # these, and the complete message follows them anyway.
+            self._on_stream_event(msg)
+            return
+        self._note_prompt(msg)
+        self._adopt_continuation(msg)
+        self._seq += 1
+        # idle: no user turn is waiting on this message, e.g. a background
+        # task finishing. It is shown live but takes no focus and fires no
+        # end-of-turn cue.
+        idle = not self._busy
+        command = _local_command(raw)
+        self._log_message(self._turn, self._seq, msg, idle=idle,
+                          command=command)
+        self._handle_message(msg, idle=idle, command=command)
+        if isinstance(msg, AssistantMessage) and not idle:
+            self._turn_had_content = True
+        if isinstance(msg, ResultMessage):
+            self._finish_turn(idle)
+
+    def _finish_turn(self, idle):
+        """A result has arrived: clear busy if a user turn was waiting on it,
+        and note whether the CLI may open another for a prompt of ours."""
+        self._seq = 0
+        # A continuation turn is expected when either:
+        # - a prompt was injected into this turn, and the CLI may answer it in
+        #   a new turn rather than having folded it in;
+        # - a solicited turn ended without speaking, so this result closed an
+        #   earlier CLI turn and our prompt is unanswered. Nothing else
+        #   re-arms that case, and the phase slip is then permanent. An idle
+        #   result closes a turn we never owned, and arming on it would
+        #   announce the next background segment as a reply.
+        # Both flags clear here, so an ordinary turn never arms.
+        expect_continuation = self._injected_in_turn or (
+            not idle and not self._turn_had_content
+        )
+        self._continuation_deadline = (
+            time.monotonic() + CONTINUATION_GRACE_SECONDS
+            if expect_continuation
+            else 0.0
+        )
+        self._log_event("turn_end", turn=self._turn, idle=idle,
+                        injected=self._injected_in_turn,
+                        spoke=self._turn_had_content,
+                        armed=expect_continuation)
+        self._injected_in_turn = False
+        self._turn_had_content = False
         self._clear_busy_if_set()
 
     def _on_stream_event(self, msg):
@@ -1094,9 +1158,14 @@ class Engine:
             self.on_event(ev.Error(f"Could not stop Claude: {exc}"))
 
     def set_permission_mode(self, mode):
-        self._permission_mode = mode
-        if self.loop and self.client:
-            self._mode_requests.append(mode)
+        """Switch the mode. Chosen while connecting, it is sent once the CLI
+        has started (`_changed_since`), as a model or an effort level is."""
+        with self._choices:
+            self._permission_mode = mode
+            live = self._connected
+            if live:
+                self._mode_requests.append(mode)
+        if live:
             asyncio.run_coroutine_threadsafe(
                 self._apply_permission_mode(mode), self.loop
             )
@@ -1155,8 +1224,10 @@ class Engine:
     def set_model(self, model):
         """Switch the model: an alias or None for the user's default. Kept for
         the next connect and applied to a live session at once."""
-        self._model = model
-        if self.loop and self.client:
+        with self._choices:
+            self._model = model
+            live = self._connected
+        if live:
             asyncio.run_coroutine_threadsafe(self._apply_model(model), self.loop)
 
     async def _apply_model(self, model):
@@ -1169,13 +1240,22 @@ class Engine:
             await self.client.set_model(model or self._configured_model)
         except Exception as exc:
             self._log_event("model_refused", model=model, error=str(exc))
-            self.on_event(ev.Error(f"Could not change the model: {exc}"))
+            # As for a mode, a later choice stands.
+            replaced = self._model != model
+            if not replaced:
+                self._model = self._cli_model
+            self.on_event(ev.ModelRefused(model, self._model, replaced,
+                                          str(exc)))
+        else:
+            self._cli_model = model
 
     def set_effort(self, level):
         """Set the effort level: "low" ... "max", or None for the CLI's own
         setting. Kept for the next connect and applied to a live session."""
-        self._effort = level
-        if self.loop and self.client:
+        with self._choices:
+            self._effort = level
+            live = self._connected
+        if live:
             asyncio.run_coroutine_threadsafe(self._apply_effort(level), self.loop)
 
     async def _control(self, request, timeout=CONTROL_TIMEOUT_S):

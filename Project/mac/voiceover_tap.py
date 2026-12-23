@@ -82,6 +82,11 @@ def _key(constant):
     return constant.decode() if isinstance(constant, bytes) else constant
 
 
+class _NotListed(Exception):
+    """Core Audio does not list VoiceOver, as it does not until VoiceOver
+    first makes a sound."""
+
+
 class _Tap:
     """One tap on one VoiceOver process, its aggregate device and IOProc."""
 
@@ -98,7 +103,7 @@ class _Tap:
         process = read(SYSTEM_OBJECT, vo.PID_TO_PROCESS,
                            ctypes.c_uint32, ctypes.c_int32(pid))
         if not process:
-            raise RuntimeError("Core Audio does not list VoiceOver yet")
+            raise _NotListed
         try:
             description = ca.CATapDescription.alloc()\
                 .initStereoMixdownOfProcesses_([process])
@@ -216,6 +221,9 @@ def sounding():
                 return None
             try:
                 _tap = _Tap(pid)
+            except _NotListed:
+                # Not a failure: the next call tries again.
+                return None
             except Exception as exc:
                 _failed_pid = pid
                 log(f"voice: no VoiceOver tap, using its output state: {exc}",

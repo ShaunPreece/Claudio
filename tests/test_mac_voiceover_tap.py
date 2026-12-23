@@ -88,6 +88,21 @@ def test_a_tap_that_cannot_be_made_is_not_tried_again(tap, monkeypatch):
     assert tries == [42]
 
 
+def test_a_voiceover_that_has_made_no_sound_yet_is_tried_again(tap,
+                                                               monkeypatch):
+    listed = []
+
+    def make(pid):
+        if not listed:
+            raise voiceover_tap._NotListed
+        return FakeTap(pid)
+
+    monkeypatch.setattr(voiceover_tap, "_Tap", make)
+    assert voiceover_tap.sounding() is None and FakeTap.made == []
+    listed.append(True)
+    voiceover_tap.sounding()
+    assert len(FakeTap.made) == 1
+
 
 def test_where_the_tap_cannot_tell_the_fallback_answers(tap):
     assert voiceover_tap.sounding_or(lambda: True) is True

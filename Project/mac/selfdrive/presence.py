@@ -135,10 +135,16 @@ class Watcher:
     def _note(self, acted):
         """Off the tap's thread. AN HID-LEVEL EVENT HAS NO TARGET PROCESS
         yet, so the app in front is asked, a moment after the event, by
-        which time a click has brought its app forward."""
-        from mac import foreground
+        which time a click has brought its app forward. Asked on the main
+        thread, or the input is credited to the app that was in front before
+        (`foreground.front_window`)."""
+        from mac import foreground, main_thread
 
-        front = foreground.front_window()
+        try:
+            front = main_thread.on_main(foreground.front_window)
+        except TimeoutError as exc:
+            _log(f"presence: input not credited to an app: {exc}")
+            return
         if front is not None and front[1] == self.target_pid:
             self._touched = True
             if acted:

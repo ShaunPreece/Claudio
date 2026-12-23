@@ -15,6 +15,8 @@ inaccessible native app and a website reach Claude in the same shape.
 Shared by every system, so nothing here touches one.
 """
 
+from dataclasses import dataclass, replace
+
 from selfdrive import names
 from system_names import TRAY
 
@@ -35,8 +37,16 @@ NOT_SENT = "not sent"      # Refused before anything was sent.
 MOST_PRESSES = 50
 # Added to a repeated key's report when `stop_on` had to give up: pressing on
 # blind could go past the control it was looking for.
-LOST_FOCUS = (" Focus could not be read after the last press, so it stopped "
+LOST_FOCUS = ("Focus could not be read after the last press, so it stopped "
               "there. Look before pressing anything else.")
+# The same, when a press closed the target or put another window in front of
+# it, a dialog of its own included: the next press would act on that.
+LEFT_FRONT = ("After the last press the target was no longer the window in "
+              "front, so it stopped there. Look before pressing anything "
+              "else.")
+# The same, when the user paused or stopped the drive between presses.
+INTERRUPTED = ("The user interrupted the drive then, so it stopped there. "
+               "Look before pressing it again.")
 
 # The parts of a window `describe` can narrow a reading to with `within`.
 SCOPES = ("dialog", "focus")
@@ -91,30 +101,47 @@ class Reading:
         self.empty = empty
 
 
+def _with_sentence(text, sentence):
+    """`text` with `sentence` after it, ending `text` first if nothing does."""
+    end = "" if text.endswith((".", "!", "?")) else "."
+    return f"{text}{end} {sentence}"
+
+
+@dataclass(frozen=True)
 class ActionResult:
     """What happened, in the terms the caller is allowed to reason about.
 
     `landed` is True, False or None, and None means nobody knows. A caller
     that treats None as False repeats actions that may already have happened.
+
+    A result that differs from another in part is made with `noted` or
+    `dataclasses.replace`, never field by field: a field left out, such as
+    `opened`, leaves the drive on a window that has closed.
     """
 
-    def __init__(self, landed, evidence, detail="", action=None, warning=None,
-                 opened=None):
-        self.landed = landed
-        self.evidence = evidence
-        self.detail = detail
-        # What was done, without the channel's verdict on it. Said instead of
-        # `detail` when the app answered in a way the channel could not see,
-        # such as announcing its new display: "nothing observable changed"
-        # beside "Display is 12" contradicts it.
-        self.action = action
-        # Something the USER must hear about the step, worded for them, which
-        # the run says aloud. `detail` and `action` reach only Claude, and a
-        # drive speaks no tool results.
-        self.warning = warning
-        # The window the action opened, as a `Target`, which a drive goes on
-        # to drive (`Run._perform`).
-        self.opened = opened
+    landed: bool | None
+    evidence: str
+    detail: str = ""
+    # What was done, without the channel's verdict on it. Said instead of
+    # `detail` when the app answered in a way the channel could not see, such
+    # as announcing its new display: "nothing observable changed" beside
+    # "Display is 12" contradicts it.
+    action: str | None = None
+    # Something the USER must hear about the step, worded for them, which the
+    # run says aloud. `detail` and `action` reach only Claude, and a drive
+    # speaks no tool results.
+    warning: str | None = None
+    # The window the action opened, which a drive goes on to drive
+    # (`Run._perform`).
+    opened: Target | None = None
+
+    def noted(self, note, warning=None):
+        """This result with `note`, a sentence, added to Claude's report of
+        it, and `warning` to what the user hears."""
+        return replace(
+            self, detail=_with_sentence(self.detail, note),
+            action=_with_sentence(self.action, note) if self.action else None,
+            warning=" ".join(filter(None, (self.warning, warning))) or None)
 
     def as_dict(self):
         return {"landed": self.landed, "evidence": self.evidence,
@@ -137,6 +164,10 @@ class Channel:
     # False when actions are recorded rather than performed, which the run
     # announces at the start.
     acts = True
+    # Whether the user has paused or stopped the drive, asked between the
+    # presses of a repeated key, which would otherwise go on beneath the pause
+    # dialog. The run sets it for as long as it drives (`Run.begin`).
+    interrupted = staticmethod(lambda: False)
 
     def list_targets(self):
         raise NotImplementedError
@@ -326,7 +357,9 @@ class Channel:
     def send_key(self, target, key, times=1, stop_on=None):
         """Press a key or chord, up to `times` times, stopping early once focus
         is on a control whose name contains `stop_on`. One step however many
-        presses: announcing each one repeats the same sentence."""
+        presses: announcing each one repeats the same sentence. Between
+        presses it also stops once the target has closed or lost the front,
+        or `interrupted` says so."""
         raise NotImplementedError
 
     def scroll(self, target, x, y, amount):

@@ -16,7 +16,13 @@ import background
 import features
 import remote_names
 import settings
-from system_names import ASSISTANT_READERS, COMPUTER, OS_NAME, SYSTEM_VOICE
+from system_names import (
+    ASSISTANT_READERS,
+    COMPUTER,
+    OS_NAME,
+    SIGN_IN,
+    SYSTEM_VOICE,
+)
 from ui import voice_setup
 from ui.choice_dialog import choose
 from voice import keys as voice_keys
@@ -197,7 +203,7 @@ def change(launcher_on, assistant_on, voice_input=None, told=False):
     notes = []
     if after[0] != before[0]:
         notes.append(
-            "The Project Launcher is on and starts whenever you sign in. "
+            f"The Project Launcher is on and starts whenever you {SIGN_IN}. "
             "On your phone, it appears under Code as "
             f"{remote_names.launcher_name()}." if after[0]
             else "The Project Launcher is off.")
@@ -206,11 +212,11 @@ def change(launcher_on, assistant_on, voice_input=None, told=False):
             notes.append("The Voice Assistant is off.")
         elif told:
             notes.append("The Voice Assistant is on. It starts whenever "
-                         "you sign in.")
+                         f"you {SIGN_IN}.")
         else:
             notes.append("The Voice Assistant is starting, and you will "
                          "hear when it is ready. It starts whenever you "
-                         "sign in.")
+                         f"{SIGN_IN}.")
     if after[2] != before[2]:
         notes.append(
             "Speaking into the Claudio window in front is on."

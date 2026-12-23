@@ -18,7 +18,16 @@ Needs the Accessibility permission, which Claudio asks for already
 
 import ApplicationServices as ax
 
-from selfdrive.reading import Control, Scope, same_control
+from selfdrive.reading import (
+    CUT_SHORT,
+    MOST_LISTED,
+    Control,
+    Controls,
+    Scope,
+    WindowText,
+    same_control,
+    shortened,
+)
 
 
 class AxError(RuntimeError):
@@ -27,9 +36,8 @@ class AxError(RuntimeError):
 
 # Seconds one read may take before the app is treated as not answering.
 _TIMEOUT = 1.0
-# The most elements one walk visits, and the most controls one reading numbers.
+# The most elements one walk visits.
 _WALK_LIMIT = 5000
-_NUMBERED_LIMIT = 300
 
 # How much text one reading returns, as on Windows (`uia.WINDOW_TEXT_LIMIT`).
 WINDOW_TEXT_LIMIT = 6000
@@ -74,6 +82,9 @@ _ANCESTOR_DEPTH = 60
 # The roles whose text names a row, and which, inside a numbered row, are its
 # cells rather than controls of their own: the row is what is chosen.
 _CELL_TEXT = {"AXStaticText", "AXTextField"}
+# How far above a text to look for the control whose name it repeats: a link,
+# with a layer or two of markup between.
+_HOLDER_DEPTH = 5
 # How far into a row, and how many pieces of text, name an unnamed row.
 _ROW_TEXT_DEPTH = 3
 # How much of a row is searched for its cells.
@@ -490,17 +501,35 @@ def menu_open(app):
     return any(read(child, "AXRole") == "AXMenu" for child in _children(app))
 
 
-def read_window(window, app):
-    """Everything actionable in the window, numbered from 1 in reading
-    order. Static text is left out: the user's own screen reader reads the
-    words, and `read_text` gives them to Claude."""
+def _menu_may_be_open(app):
+    """Whether a walk of the app's window may still have an open menu to
+    come. A menu opened from a pop-up button is inside the window, found only
+    by walking it, but while any menu is open macOS names no focused
+    window."""
+    return read(app, "AXFocusedWindow") is None or menu_open(app)
+
+
+def read_window(window, app, scope=None, containing=None, limit=MOST_LISTED):
+    """What is actionable in the window, numbered from 1 in reading order,
+    as a `reading.Controls`, narrowed to `scope` and to what mentions
+    `containing`. Static text is left out: the user's own screen reader reads
+    the words, and `read_text` gives them to Claude."""
     if not alive(window):
         raise AxError("the window has closed")
     window_frame = frame(window)
-    found = []
+    found = Controls(scope, containing, limit)
+    # Asked once the reading is cut: the menu's controls come last, so the
+    # walk goes on for them.
+    menu = None
     for element, role, name, popup in _numbered(window, app):
-        if len(found) >= _NUMBERED_LIMIT:
-            break
+        index = found.number(role, name, element, popup)
+        if index is None:
+            if found.cut:
+                if menu is None:
+                    menu = _menu_may_be_open(app)
+                if not menu:
+                    break
+            continue
         focused = read(element, "AXFocused") is True
         caret = (_caret_line(element)
                  if focused and role in ("AXTextArea", "AXTextField") else None)
@@ -508,8 +537,8 @@ def read_window(window, app):
         # Menus sit outside the window, so the window's edges say nothing
         # about whether they can be seen.
         outside = popup or role == "AXMenuBarItem"
-        found.append(Control(
-            len(found) + 1, name, role, role_words(element, role),
+        found.add(Control(
+            index, name, role, role_words(element, role),
             read(element, "AXEnabled") is not False,
             offscreen=(not outside and box is None
                        and frame(element) is not None),
@@ -569,8 +598,9 @@ def element_at(window, app, index, expect=None):
         f"and {where}. Look again and use the new number.")
 
 
-def _line_for(element):
-    """One element as a line of a window reading, and the name it carried."""
+def _line_for(element, containing=None):
+    """One element as a line of a window reading, and the name it carried. A
+    long value is shortened to the part that holds `containing`."""
     role = read(element, "AXRole")
     if role in _TEXTUAL:
         words = one_line(_text(read(element, "AXValue")) or name_of(element))
@@ -588,8 +618,19 @@ def _line_for(element):
     if name:
         line += f" '{name}'"
     if value and value != name:
-        line += f", showing '{one_line(value, _LINE_VALUE_LIMIT)}'"
+        shown = shortened(one_line(value), _LINE_VALUE_LIMIT, containing)
+        line += f", showing '{shown}'"
     return line, name
+
+
+def _held_by(element, holder):
+    """Whether `holder` contains `element`, at most `_HOLDER_DEPTH` levels
+    up."""
+    for _ in range(_HOLDER_DEPTH):
+        element = read(element, "AXParent")
+        if element is None or element == holder:
+            return element is not None
+    return False
 
 
 def read_text(window, containing=None, limit=WINDOW_TEXT_LIMIT):
@@ -599,28 +640,25 @@ def read_text(window, containing=None, limit=WINDOW_TEXT_LIMIT):
 
     A LINK AND THE TEXT INSIDE IT ARE ONE LINE: a web link's words are a
     static text child repeating its name, so a line that repeats the name
-    before it is dropped."""
+    before it is dropped when that one HOLDS it. Two side by side are two: a
+    table's row of "0", "0", "5" is three cells."""
     if not alive(window):
         raise AxError("the window has closed")
-    needle = containing.casefold() if containing else None
-    lines = []
-    size = 0
-    previous = None
+    found = WindowText(limit, containing)
+    # The last element that gave a line, and its name, or its line for want
+    # of one.
+    previous = holder = None
     # One past the limit, so reaching it shows there was more.
     for walked, element in enumerate(walk_all(window, _WALK_LIMIT + 1)):
         if walked == _WALK_LIMIT:
-            return lines, True
-        line, name = _line_for(element)
-        if not line or line == previous:
+            return found.lines, True
+        line, name = _line_for(element, containing)
+        if not line or (line == previous and _held_by(element, holder)):
             continue
-        previous = name or line
-        if needle and needle not in line.casefold():
-            continue
-        if size + len(line) > limit:
-            return lines, True
-        lines.append(line)
-        size += len(line) + 1
-    return lines, False
+        previous, holder = name or line, element
+        if not found.add(line):
+            break
+    return found.lines, found.cut
 
 
 def describe_whole(element):
@@ -635,12 +673,14 @@ def describe_whole(element):
     value = value_text(element)
     if value:
         lines.append(f"Value: {value[:CONTROL_TEXT_LIMIT]}")
+        if len(value) > CONTROL_TEXT_LIMIT:
+            lines.append(CUT_SHORT)
     if role == "AXWebArea":
         text, cut = read_text(element, limit=CONTROL_TEXT_LIMIT)
         if text:
             lines.append("Text: " + "\n".join(text))
         if cut:
-            lines.append("(Cut short, with more to come.)")
+            lines.append(CUT_SHORT)
     if len(lines) == 1:
         lines.append("It holds no text beyond its name.")
     return "\n".join(lines)

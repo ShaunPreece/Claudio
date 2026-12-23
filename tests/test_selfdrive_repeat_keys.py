@@ -7,12 +7,13 @@
   - A PRESS THAT NO LONGER MOVES FOCUS ENDS IT: the end of a list.
   - STOP_ON NEEDS FOCUS TO BE READABLE: with none nothing is sent, and once
     it can no longer be read no more presses are.
+  - IT NEVER GOES ON INTO ANOTHER WINDOW, or past the user's own pause.
 """
 
 import pytest
 
-from helpers import ToolRun, call_tool
-from selfdrive.channel import ActionResult, ChannelError, Target
+from helpers import FakeGate, QuietChannel, ToolRun, bare_run, call_tool
+from selfdrive.channel import ActionResult, Channel, ChannelError, Target
 from win.selfdrive import native, uia
 
 
@@ -37,6 +38,8 @@ def keyboard(monkeypatch):
     monkeypatch.setattr(native, "_witness", lambda _hwnd: None)
     monkeypatch.setattr(native, "_FOCUS_SETTLE", 0)
     monkeypatch.setattr(native.uia, "focus_in", focus_in)
+    monkeypatch.setattr(native, "_REPLACED_WITHIN", 0)
+    monkeypatch.setattr(native.win32gui, "GetForegroundWindow", lambda: 7)
     channel = native.NativeChannel()
     monkeypatch.setattr(channel, "_require_focus", lambda _target: 7)
     return channel, sent, focus
@@ -109,6 +112,55 @@ def test_presses_are_capped(keyboard):
     focus[:] = [place(str(n)) for n in range(200)]
     channel.send_key(TARGET, "down", times=500)
     assert len(sent) == native.MOST_PRESSES
+
+
+@pytest.mark.parametrize("readable", [True, False])
+def test_another_window_in_front_ends_it(keyboard, monkeypatch, readable):
+    """Ctrl+W on a window with two tabs closes it at the second press, and a
+    third would close something in the app behind it."""
+    channel, sent, focus = keyboard
+    focus[:] = [place("One"), place("Two"), place("Inbox"), place("Sent")]
+    if not readable:
+        focus[:] = []
+    monkeypatch.setattr(native.win32gui, "IsWindow",
+                        lambda _hwnd: len(sent) < 2)
+    monkeypatch.setattr(native.win32gui, "GetForegroundWindow",
+                        lambda: 7 if len(sent) < 2 else 99)
+    result = channel.send_key(TARGET, "ctrl+w", times=5)
+    assert len(sent) == 2
+    assert "no longer the window in front" in result.detail
+
+
+def test_a_dialog_the_key_opens_does_not_get_the_rest(keyboard, monkeypatch):
+    # Owned by the target, so `in_front` would call it the target.
+    channel, sent, focus = keyboard
+    focus[:] = [place("Report"), place("Yes"), place("No")]
+    monkeypatch.setattr(native.win32gui, "GetForegroundWindow",
+                        lambda: 7 if not sent else 8)
+    result = channel.send_key(TARGET, "delete", times=3)
+    assert len(sent) == 1
+    assert "Yes" in result.detail
+
+
+def test_a_pause_ends_it_and_is_not_judged_by_focus(keyboard):
+    # Focus is in the pause dialog by then.
+    channel, sent, focus = keyboard
+    focus[:] = [place(str(n)) for n in range(9)]
+    channel.interrupted = lambda: len(sent) == 3
+    result = channel.send_key(TARGET, "down", times=8)
+    assert len(sent) == 3
+    assert result.detail.startswith("pressed down 3 times. The user inter")
+    assert result.landed is None
+
+
+def test_the_run_tells_its_channel_of_a_pause_or_a_stop():
+    run = bare_run(QuietChannel(), gate=FakeGate())
+    assert not run._interrupted()
+    run._gate.paused = lambda: True
+    assert run._interrupted()
+    run._gate = None
+    assert not run._interrupted()
+    assert not Channel().interrupted()
 
 
 class KeyRun(ToolRun):

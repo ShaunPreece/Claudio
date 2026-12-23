@@ -58,7 +58,7 @@ def test_with_no_projects_folder_the_state_says_why():
     assert background.launcher_state(False, True) == background.LAUNCHER_OFF
 
 
-def test_the_state_is_said_in_words_not_shown_as_a_tick(app):
+def test_the_state_is_said_in_words_not_shown_as_a_tick():
     """The menu item carries no check mark, so the dialog is the only place
     the user learns whether the feature is on."""
     assert background.LAUNCHER_OFF.endswith("is off.")

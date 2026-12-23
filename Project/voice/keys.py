@@ -78,6 +78,16 @@ KEY_TABLE = _key_table()
 KEY_NAMES = tuple(name for name, _vk in KEY_TABLE)
 _KEY_VK = dict(KEY_TABLE)
 
+# What a Mac's keyboard calls the keys it names differently. For showing and
+# saying only: a key is saved under its `KEY_TABLE` name on both systems.
+_MAC_KEY_LABELS = {"Enter": "Return", "Backspace": "Delete",
+                   "Insert": "Help", "Delete": "Forward Delete"}
+
+
+def key_label(name):
+    """The key `name` as this system's users know it."""
+    return _MAC_KEY_LABELS.get(name, name) if _MAC else name
+
 DEFAULT_COMBINATION = (("ctrl", "shift"), "Space")
 # Control+Option is VoiceOver's modifier, and VoiceOver+Shift+Space is its
 # mouse click, so the Mac's lock combination leaves Option out.
@@ -100,7 +110,7 @@ class VoiceKey:
         if self.is_double_tap:
             return KIND_LABELS[self.kind]
         names = [label for name, label, _flag in MODIFIERS if name in self.mods]
-        return "+".join(names + [self.key])
+        return "+".join(names + [key_label(self.key)])
 
     def press(self):
         """The action, worded to follow "from any app, "."""

@@ -495,11 +495,16 @@ class VoiceListener:
     # ---- where the words go ------------------------------------------------
 
     def _heard(self, text):
+        going_to, self._going_to = self._going_to, None
+        if going_to is not None:
+            self._route(text, going_to, locked=False)
+
+    def _route(self, text, going_to, locked):
+        """Words that are not an order to the lock itself: a call to Claudio,
+        a switch of who is talked to, a request to the assistant by name, or
+        a message for `going_to`. `locked`: the listen lock heard them."""
         from voice import commands
 
-        going_to, self._going_to = self._going_to, None
-        if going_to is None:
-            return
         request = self._for_claudio(text)
         if request is _CALLED:
             self._answer_call()
@@ -508,12 +513,12 @@ class VoiceListener:
         if switch is not None:
             self._idle()
             self._post(self._switch, *switch, text,
-                       self._if_no_project(switch, request, going_to), False)
+                       self._if_no_project(switch, request, going_to), locked)
             return
         if request is not None:
-            self._to_assistant(request)
+            self._to_assistant(request, locked=locked)
             return
-        self._deliver(going_to, text)
+        self._deliver(going_to, text, locked)
 
     @staticmethod
     def _if_no_project(switch, request, going_to):
@@ -556,7 +561,12 @@ class VoiceListener:
 
     def _deliver(self, going_to, text, locked=False):
         """Hand `text` to where it is going. `locked`: the listen lock heard
-        it, which each destination treats differently (`take_spoken`)."""
+        it, which each destination treats differently (`take_spoken`), and
+        `going_to` can then be None, with nowhere to send it."""
+        if going_to is None:
+            self._idle()
+            self.say(NOWHERE)
+            return
         if going_to is ASSISTANT:
             self._to_assistant(text, locked=locked)
             return
@@ -920,20 +930,7 @@ class VoiceListener:
             self._idle()
             self._set_muted(True, "spoken")
             return
-        request = self._for_claudio(text)
-        if request is _CALLED:
-            self._answer_call()
-            return
-        switch = commands.switch(text)
-        if switch is not None:
-            self._idle()
-            self._post(self._switch, *switch, text,
-                       self._if_no_project(switch, request, going_to), True)
-            return
-        if request is not None:
-            self._to_assistant(request, locked=True)
-            return
-        self._lock_send(text, going_to)
+        self._route(text, going_to, locked=True)
 
     @staticmethod
     def _remind_muted():
@@ -953,13 +950,6 @@ class VoiceListener:
         line = ("Muted. Say unmute to carry on." if muted and how == "spoken"
                 else "Muted." if muted else "Unmuted.")
         self._post(self._say_to, line, self._talking_to)
-
-    def _lock_send(self, text, going_to):
-        if going_to is None:
-            self._idle()
-            self.say(NOWHERE)
-            return
-        self._deliver(going_to, text, locked=True)
 
     def _switch(self, kind, spoken_name, text, going_to, locked):
         """On the outbox thread: "talk to", "which project". `text` and

@@ -239,7 +239,10 @@ def why_not(action, server, changing=None, removed=False, waiting=0):
     if action == "reconnect":
         if server.status in ("connected", "failed"):
             return None
-        return (f"{title} is {server.status}. Only a connected or failed "
+        state = STATUS_WORDS.get(server.status, server.status)
+        # "needs signing in" is a verb already; the others follow "is".
+        verb = "" if server.status == "needs-auth" else "is "
+        return (f"{title} {verb}{state}. Only a connected or failed "
                 "server can be reconnected.")
     if server.name.startswith("claude.ai "):
         return (f"{title} is a claude.ai connector, so it is removed at "

@@ -1027,8 +1027,8 @@ def test_muted_the_lock_sends_nothing_until_unmuted(listener, monkeypatch):
     monkeypatch.setattr(voice_listener.channels, "READER_TAKES_LINES", False)
     listener._talking_to = Window(1234, 99)
     sent = []
-    monkeypatch.setattr(listener, "_lock_send",
-                        lambda text, going_to: sent.append(text))
+    monkeypatch.setattr(listener, "_deliver",
+                        lambda going_to, text, locked: sent.append(text))
     lines = []
     monkeypatch.setattr(listener, "_post",
                         lambda job, *args: lines.append(args[0]))

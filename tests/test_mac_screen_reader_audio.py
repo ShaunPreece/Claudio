@@ -6,6 +6,8 @@ import sys
 
 import pytest
 
+from helpers import settle
+
 
 pytestmark = pytest.mark.skipif(sys.platform != "darwin",
                                 reason="VoiceOver's tap")
@@ -47,13 +49,10 @@ def test_with_no_tap_a_fixed_pause_stands_in():
 
 
 def test_the_listener_follows_the_tap():
-    import time
-
     from mac import screen_reader_audio
 
     answers = iter([None, False, True])
     heard = screen_reader_audio._Listener(sounding=lambda: next(answers, False))
     heard.start()
-    time.sleep(0.3)
+    assert settle(lambda: heard.tells)
     heard.stop()
-    assert heard.tells

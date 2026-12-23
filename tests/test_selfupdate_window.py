@@ -309,6 +309,48 @@ def test_whether_claudio_checks_at_start(saved, expected):
     assert app_updates.checks_at_start(saved) is expected
 
 
+@pytest.mark.parametrize("verdict, answer", [
+    (checks.UP_TO_DATE, phrases.up_to_date(UpdateVersion.parse(__version__))),
+    (checks.COULD_NOT_CHECK, phrases.COULD_NOT_CHECK),
+])
+def test_asking_during_the_start_up_check_gets_its_answer(
+        updates, monkeypatch, verdict, answer):
+    asked, frame = updates
+    monkeypatch.setattr(app_updates, "run_off_ui", lambda *a, **k: None)
+    asked._start_check(asked=False)
+    asked._check_now()
+    assert frame.said == [phrases.ALREADY_CHECKING]
+    asked._checked(checks.CheckResult(verdict), running(), False)
+    assert frame.said == [phrases.ALREADY_CHECKING, answer]
+
+
+def test_asking_during_a_check_that_would_not_start_starts_one(
+        updates, monkeypatch):
+    """A window opened beside another finds it has nothing to check, which is
+    no answer to somebody who asked."""
+    asked, _frame = updates
+    work = []
+    monkeypatch.setattr(app_updates, "run_off_ui",
+                        lambda job, *a, **k: work.append(job))
+    asked._start_check(asked=False)
+    asked._check_now()
+    asked._checked(app_updates._NOT_STARTING, running(), False)
+    assert len(work) == 2 and asked.busy
+
+
+def test_an_offer_already_answered_is_not_asked_again(updates, monkeypatch):
+    asked, _frame = updates
+    monkeypatch.setattr(app_updates, "AppUpdateDialog",
+                        lambda *_a: type("Dialog", (FakeDialog,), {
+                            "ShowModal": lambda self: wx.ID_CANCEL,
+                            "Destroy": lambda self: None})())
+    asked._waiting_offer = asked.offer = index()
+    asked._check_now()
+    assert asked._waiting_offer is None
+    # Later keeps the offer itself, for the next F12.
+    assert asked.offer is not None
+
+
 def test_asking_twice_while_one_is_running_starts_only_one(updates):
     asked, frame = updates
     asked.busy = True
@@ -596,6 +638,41 @@ def test_a_cancel_while_the_warning_is_being_read_does_not_install(
 
     assert started == []
     assert frame.said[-1] == phrases.CANCELLED_DOWNLOAD
+
+
+def test_a_cancelled_update_does_not_go_on_in_the_next_dialog(
+        updates, reader, monkeypatch):
+    """Cancelled while "Checking the download" is still being read, and F12
+    pressed before the line ends: the first attempt must not empty the second
+    dialog, or start the installer from it."""
+    asked, frame = updates
+    started, opened = [], []
+    monkeypatch.setattr(asked, "_start_installer",
+                        lambda *args: started.append(args))
+
+    class Dialog(FakeDialog):
+        def __init__(self, *_args):
+            super().__init__()
+            opened.append(self)
+
+        def ShowModal(self):
+            if len(opened) == 1:
+                asked._checking()
+                asked._downloaded(index(), app_updates.downloader.READY,
+                                  INSTALLER)
+                self.cancelled = True
+            else:
+                read_it_all_out(asked, reader)
+            return wx.ID_CANCEL
+
+        def Destroy(self):
+            pass
+
+    monkeypatch.setattr(app_updates, "AppUpdateDialog", Dialog)
+    asked._decide(index())
+    assert frame.said[-1] == phrases.CANCELLED_DOWNLOAD
+    asked._decide(index())
+    assert started == [] and opened[1].steps == []
 
 
 def test_a_failed_download_throws_the_held_offer_away(updates, reader):

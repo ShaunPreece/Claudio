@@ -1,6 +1,7 @@
 """The wording of `look` and `read` (`selfdrive.reading`), which every
 system's drive shares."""
 
+from helpers import control_list
 from selfdrive import reading
 
 
@@ -22,36 +23,40 @@ def test_a_generated_or_numeric_id_is_left_out():
 
 
 def test_a_narrowed_reading_keeps_the_whole_windows_numbers():
-    found = [_control(1, "Open"), _control(2, "Save"), _control(3, "Close")]
-    text = reading.describe("Editor", found, containing="sa").text
+    found = control_list(_control(1, "Open"), _control(2, "Save"),
+                         _control(3, "Close"), containing="sa")
+    text = reading.describe("Editor", found).text
     assert "1 of the 3 things that can be acted on mention 'sa'" in text
     assert "  2: button 'Save'" in text
     assert "1: button 'Open'" not in text
 
 
 def test_a_scope_narrows_to_the_controls_it_holds():
-    found = [_control(1, "Open", identity="a"), _control(2, "OK", identity="b")]
-    scope = reading.Scope("the dialog 'Save'", {"b"})
-    text = reading.describe("Editor", found, scope, "dialog").text
+    found = control_list(
+        _control(1, "Open", identity="a"), _control(2, "OK", identity="b"),
+        scope=reading.Scope("the dialog 'Save'", {"b"}))
+    text = reading.describe("Editor", found, "dialog").text
     assert "are in the dialog 'Save'" in text
     assert "  2: button 'OK'" in text and "Open" not in text
 
 
 def test_a_within_the_window_has_no_part_for_is_said_and_ignored():
-    found = [_control(1, "Open")]
-    text = reading.describe("Editor", found, None, "dialog").text
+    found = control_list(_control(1, "Open"))
+    text = reading.describe("Editor", found, "dialog").text
     assert reading.NO_PART["dialog"] in text
     assert "  1: button 'Open'" in text
 
 
 def test_an_open_menu_is_named_ahead_of_the_list():
-    found = [_control(1, "Edit"), _control(2, "Copy", "menu item", popup=True)]
+    found = control_list(
+        _control(1, "Edit"), _control(2, "Copy", "menu item", popup=True))
     lines = reading.describe("Editor", found).text.splitlines()
     assert lines[1].startswith("A menu is open over the window: number 2 is")
 
 
 def test_an_empty_window_gives_the_systems_own_account():
-    result = reading.describe("Game", [], nothing_readable="Use see.")
+    result = reading.describe("Game", control_list(),
+                              nothing_readable="Use see.")
     assert result.empty and result.text == "Window: Game\nUse see."
 
 

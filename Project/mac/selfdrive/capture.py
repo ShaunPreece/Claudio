@@ -247,10 +247,11 @@ def pixels(pid, frame, title):
 
 
 def grab(pid, frame, title, long_edge=VISION_LONG_EDGE, grid=True, marks=(),
-         renumbered=False):
+         renumbered=False, cut=False):
     """A picture of the app `pid`'s window at `frame` (x, y, width, height
     in screen points), ready to be looked at. `marks` is (number, box) per
-    control to outline, the box in window points."""
+    control to outline, the box in window points, and `cut` whether the
+    window has more than were looked at, for the legend."""
     if not _allowed():
         raise CaptureError(
             "macOS has not allowed Claudio to take pictures of windows. "
@@ -272,4 +273,4 @@ def grab(pid, frame, title, long_edge=VISION_LONG_EDGE, grid=True, marks=(),
     _log(f"capture: {width}x{height} points as {out_width}x{out_height}, "
          f"{len(png)} bytes, {len(marks)} outlined")
     return Shot(png, width, height, scale, ruler, SCREEN, marked=len(marks),
-                title=title, renumbered=renumbered)
+                title=title, renumbered=renumbered, cut=cut)

@@ -535,8 +535,7 @@ class ClaudeUpdates:
         self._had_engine = frame.engine is not None
         if frame.engine:
             frame.remote.on_engine_paused()
-            frame.engine.shutdown()
-            frame.engine = None
+            frame.drop_engine()
         return pids
 
     def _resume_engine(self, notice=None):

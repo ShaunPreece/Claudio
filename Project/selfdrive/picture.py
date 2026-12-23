@@ -53,7 +53,7 @@ class Shot:
     """One picture of a window, and what a reader needs to use it."""
 
     def __init__(self, png, width, height, scale, grid, source, marked=0,
-                 hidden=0, title="", renumbered=False):
+                 hidden=0, title="", renumbered=False, cut=False):
         self.png = png
         # The window's title when it was photographed. A title changes as a
         # window works (Untitled - Notepad becomes the file's name), so the one
@@ -70,6 +70,8 @@ class Shot:
         self.hidden = hidden
         # Whether the outline numbers differ from the ones the last look gave.
         self.renumbered = renumbered
+        # Whether the window has more controls than were looked at.
+        self.cut = cut
 
     @property
     def self_drawn(self):
@@ -96,6 +98,12 @@ class Shot:
                     "THE NUMBERS HAVE CHANGED since your last look, because "
                     "the window has. Use the numbers on this picture: a number "
                     "from that look may now press a different control."
+                )
+            if self.cut:
+                lines.append(
+                    "The window has more controls than one picture outlines, "
+                    "so one with no outline may still have a number: look "
+                    "with containing or within finds it."
                 )
         if self.hidden:
             lines.append(

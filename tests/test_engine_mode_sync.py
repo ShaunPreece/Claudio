@@ -5,7 +5,9 @@ phone, or leaving plan mode) reaches the window. A refusal is reported."""
 
 import asyncio
 from collections import deque
+from types import SimpleNamespace
 
+import engine as engine_mod
 import engine_events as ev
 from engine import Engine
 
@@ -130,18 +132,81 @@ def test_a_second_refusal_goes_back_to_the_last_confirmed_mode():
     assert [e.now for e in seen] == [None, "plan"]
 
 
-def test_a_refused_model_is_reported():
+class RefusesModels:
+    async def set_model(self, model):
+        raise Exception("Unknown model")
+
+
+def test_a_refused_model_is_put_back():
     seen = []
-    eng = Engine(seen.append,
-                 permission_handler=None)
-
-    class RefusingClient:
-        async def set_model(self, model):
-            raise Exception("Unknown model")
-
-    eng.client = RefusingClient()
+    eng = Engine(seen.append, permission_handler=None, model="sonnet")
+    eng.client = RefusesModels()
+    eng._model = "opus"
     asyncio.run(eng._apply_model("opus"))
-    assert seen == [ev.Error("Could not change the model: Unknown model")]
+    assert seen == [ev.ModelRefused("opus", "sonnet", False, "Unknown model")]
+    assert eng._model == "sonnet"
+
+
+def test_a_refused_model_does_not_undo_a_later_choice():
+    seen = []
+    eng = Engine(seen.append, permission_handler=None, model="sonnet")
+    eng.client = RefusesModels()
+    eng._model = "haiku"
+    asyncio.run(eng._apply_model("opus"))
+    assert seen == [ev.ModelRefused("opus", "haiku", True, "Unknown model")]
+    assert eng._model == "haiku"
+
+
+def test_what_is_chosen_while_connecting_is_sent_once_connected(monkeypatch):
+    # The CLI has no process to take a change until connect returns.
+    seen, sent = [], []
+    eng = Engine(seen.append, permission_handler=None, model="sonnet",
+                 permission_mode="default")
+
+    class Connecting:
+        async def connect(self):
+            eng.set_permission_mode("plan")
+            eng.set_model("opus")
+            eng.set_effort("high")
+            assert sent == []
+            self._query = SimpleNamespace(
+                receive_messages=self._silence, _handle_control_request=None,
+                _send_control_request=self._control)
+
+        async def _silence(self):
+            await asyncio.sleep(60)
+            yield
+
+        async def _control(self, request, _timeout):
+            if request["subtype"] == "apply_flag_settings":
+                sent.append(request["settings"])
+            return {}
+
+        async def get_server_info(self):
+            return {"current_permission_mode": "default"}
+
+        async def set_permission_mode(self, mode):
+            sent.append(mode)
+
+        async def set_model(self, model):
+            sent.append(model)
+
+    monkeypatch.setattr(eng, "_build_options",
+                        lambda: SimpleNamespace(cli_path=None))
+    monkeypatch.setattr(engine_mod, "ClaudeSDKClient", lambda _o: Connecting())
+
+    async def connect():
+        eng.loop = asyncio.get_running_loop()
+        await eng._connect()
+        eng._reader_task.cancel()
+
+    asyncio.run(connect())
+    assert sent == ["plan", "opus", {"effortLevel": "high"}]
+    # Before the welcome, which names them; and the mode launched in is not
+    # reported as a change.
+    assert isinstance(seen[-1], ev.Ready)
+    assert not any(isinstance(e, (ev.PermissionMode, ev.Error)) for e in seen)
+    assert eng._permission_mode == "plan"
 
 
 def default_sent(settings_answer):

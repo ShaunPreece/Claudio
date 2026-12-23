@@ -10,19 +10,13 @@ import numpy as np
 import pytest
 
 import settings
-from helpers import settle, windows_only
+from helpers import double_taps, settle, windows_only
 from voice import keys, sentences
 from voice.recognizer import Segment, judge, only_hints
 from voice.sentences import CODE_NOTE, SentenceSplitter
 from voice.taps import CONTROL_KEYS as _CONTROL_KEYS
 from voice.taps import SHIFT_KEYS as _SHIFT_KEYS
 from voice.taps import VK_LCONTROL, VK_LSHIFT, DoubleTap
-
-
-# The double taps are Windows' alone: a Mac offers key combinations only
-# (`voice.keys`).
-double_taps = pytest.mark.skipif(sys.platform == "darwin",
-                                 reason="a Mac offers key combinations only")
 
 
 C = VK_LCONTROL

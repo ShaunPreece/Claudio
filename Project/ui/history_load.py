@@ -42,7 +42,7 @@ _STILL_LOADING = "Still loading, please wait."
 
 # Events that add to the transcript, and so are held during a load.
 _DEFERRABLE = (ev.AssistantText, ev.Thinking, ev.ToolUse, ev.ToolResult,
-               ev.TurnResult, ev.Error)
+               ev.TurnResult, ev.Error, ev.Stopped)
 
 
 class HistoryLoad:

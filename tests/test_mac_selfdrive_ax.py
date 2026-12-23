@@ -15,6 +15,8 @@ class Element:
     def __init__(self, role, children=(), frame=(10, 10, 20, 20), **attrs):
         self.attrs = {"AXRole": role, **attrs}
         self.attrs["AXChildren"] = list(children)
+        for child in children:
+            child.attrs.setdefault("AXParent", self)
         self.frame = frame
 
 
@@ -137,6 +139,39 @@ def test_a_link_and_the_text_inside_it_are_one_line():
                    AXTitle="Home", AXRoleDescription="link")
     window, _app = _window(link, Element("AXStaticText", AXValue="Welcome"))
     assert ax.read_text(window) == (["link 'Home'", "Welcome"], False)
+
+
+def test_cells_that_say_the_same_are_all_read():
+    window, _app = _window(*[Element("AXStaticText", AXValue=words)
+                             for words in ("0", "0", "5")])
+    assert ax.read_text(window) == (["0", "0", "5"], False)
+
+
+def test_a_control_past_the_limit_is_found_by_its_words():
+    window, app = _window(*[_button(f"Row {n}") for n in range(1, 10)])
+    found = ax.read_window(window, app, containing="row 9", limit=2)
+    assert _names(found) == [(9, "button", "Row 9")] and not found.cut
+    assert ax.read_window(window, app, limit=2).cut
+
+
+def test_a_long_window_leaves_room_for_its_open_menu():
+    menu = Element("AXMenu", [Element("AXMenuItem", AXTitle="Copy",
+                                      AXRoleDescription="menu item")])
+    popup = Element("AXPopUpButton", [menu], AXTitle="Size",
+                    AXRoleDescription="pop up button")
+    window, app = _window(popup, *[_button(f"Row {n}") for n in range(2, 6)])
+    found = ax.read_window(window, app, limit=2)
+    assert _names(found) == [(1, "pop up button", "Size"),
+                             (2, "button", "Row 2"), (6, "menu item", "Copy")]
+    assert found.cut and found.menu == [6]
+
+
+def test_words_far_into_a_long_value_are_found_and_shown():
+    window, _app = _window(Element(
+        "AXTextArea", AXTitle="Log", AXValue="word " * 100 + "Error 5 here",
+        AXRoleDescription="text entry area"))
+    lines, _cut = ax.read_text(window, containing="error 5")
+    assert "Error 5 here" in lines[0]
 
 
 def test_a_reading_past_its_limit_says_it_was_cut():
@@ -281,9 +316,9 @@ def test_an_open_menu_makes_its_app_count_as_in_front():
     ("R", 0, "Command+R"),
     ("\x08", 0, "Command+Delete"),
     ("\x08", 2, "Option+Command+Delete"),
-    ("", 8, "F3"),
-    ("", 9, "Shift+F3"),
-    ("", 8, "F12"),
+    ("\uf706", 8, "F3"),
+    ("\uf706", 9, "Shift+F3"),
+    ("\uf70f", 8, "F12"),
 ])
 def test_a_shortcut_names_keys_with_no_character(char, mods, said):
     item = Element("AXMenuItem", AXMenuItemCmdChar=char,

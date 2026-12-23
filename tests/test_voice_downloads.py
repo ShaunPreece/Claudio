@@ -14,6 +14,7 @@ import background
 import settings
 import tls
 from helpers import settle, windows_only
+from system_names import SIGN_IN
 from voice import kokoro, models
 
 
@@ -208,6 +209,9 @@ def test_the_assistant_note_matches_what_the_window_said():
     assert "you will hear" not in told.note
     untold = feature_switches.change(False, True)
     assert "you will hear when it is ready" in untold.note
+    # As the system says it: a Mac is logged in to.
+    assert f"whenever you {SIGN_IN}." in told.note
+    assert f"whenever you {SIGN_IN}." in untold.note
 
 
 @pytest.fixture

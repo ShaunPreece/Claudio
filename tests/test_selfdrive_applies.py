@@ -170,7 +170,7 @@ def asking_run(channel):
     return run, window, narrator
 
 
-def answer_with(run, window, action, before=None):
+def answer_with(window, action, before=None):
     """Answer the question once it is up, after `before` has had its say."""
     def answer():
         settle(lambda: window.calls)
@@ -186,7 +186,7 @@ def test_the_run_reads_before_asking_and_goes_ahead_when_nothing_changed():
     run, window, _narrator = asking_run(channel)
     needs = Needs(caret=True)
     performed = []
-    answer_with(run, window, choices.CONTINUE)
+    answer_with(window, choices.CONTINUE)
     out = run.act("type the address", lambda: performed.append(1) or
                   ActionResult(True, MOVED, "typed"), needs=needs)
     assert needs.read
@@ -199,7 +199,7 @@ def test_the_run_reads_before_asking_and_goes_ahead_when_nothing_changed():
 def test_the_run_refuses_aloud_and_holds_the_steps_behind():
     channel = Channel([Focus()])
     run, window, narrator = asking_run(channel)
-    answer_with(run, window, choices.CONTINUE,
+    answer_with(window, choices.CONTINUE,
                 before=lambda: setattr(run._watcher, "input",
                                        (["Space"], True)))
     performed = []

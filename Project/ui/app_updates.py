@@ -133,6 +133,9 @@ class AppUpdates:
         # without this would start a second one. The network call only, never
         # the decision dialog: held across that, Install returns silently.
         self.busy = False
+        # Whether the user is waiting on the check under way, having started
+        # it or pressed F12 during it.
+        self._asked = False
         # The version found by the last check and not yet acted on, so the
         # menu item opens the decision straight away instead of going back to
         # the network for an answer it already has.
@@ -296,6 +299,8 @@ class AppUpdates:
             return
         self._parked = False
         if self.busy:
+            # Its answer is theirs now, even from a check they did not start.
+            self._asked = True
             self._say(phrases.ALREADY_CHECKING)
             return
         if self.offer is not None:
@@ -333,6 +338,7 @@ class AppUpdates:
 
     def _start_check(self, asked, retrying=False):
         self.busy = True
+        self._asked = asked
         running = running_version()
         skipped = settings.APP_UPDATE_SKIPPED.get()
 
@@ -365,6 +371,12 @@ class AppUpdates:
             self._progress.Stop()
             self._progress = None
         self.busy = False
+        asked = asked or self._asked
+        self._asked = False
+        if result is _NOT_STARTING and asked:
+            # Nothing has been checked yet, and now somebody wants to know.
+            self._start_check(asked=True)
+            return
         if result is _NOT_STARTING:
             checker.log("another window is open, so no start-up check")
             return
@@ -409,6 +421,9 @@ class AppUpdates:
         if running is None:
             return
         self._cancelled = False
+        # Being asked now, so not again when a reply ends or the window comes
+        # forward.
+        self._waiting_offer = None
         self.dialog = AppUpdateDialog(
             self.frame,
             phrases.confirm_title(offer.version),
@@ -420,12 +435,12 @@ class AppUpdates:
         try:
             answer = self.dialog.ShowModal()
         finally:
-            # Read before the dialog goes: a line still waiting to be spoken
-            # outlives it, and whether the way out was a cancel is the one
-            # thing that decides what happens next.
+            # Read before the dialog goes: whether the way out was a cancel is
+            # what the steps still waiting on a line need to know.
             self._cancelled = self.dialog.cancelled
             self.dialog.Destroy()
             self.dialog = None
+            self._spoken.finish()
 
         if self.frame is None:
             return

@@ -161,8 +161,8 @@ _VOICE = f"""\
   [Mac] press Control, Command, Shift and Y, N or A.
   A faint tick plays as it hears you start talking, a single one for
   a project and a double one for the Voice Assistant. Each time you stop talking for
-  {settings.LOCK_QUIET_AFTER.default} seconds, a short soft tone plays and what you said is sent; the Voice
-  tab can make that pause longer, for thinking aloud as you work. Turning
+  {settings.LOCK_QUIET_AFTER.default} seconds, a short soft tone plays and what you said is sent; the Listen
+  lock tab can make that pause longer, for thinking aloud as you work. Turning
   the lock off with its key sends what you said without waiting for the
   pause; saying "stop listening" does not. Its own
   messages, such as why it stopped, come from your screen reader when you are
@@ -708,7 +708,8 @@ Your conversations in the current project.
   in this folder and carry on where you left off.
 - Resume a conversation: choose an earlier conversation from a
   list and reopen it. This is Claudio's accessible replacement for the
-  terminal's resume picker.
+  terminal's resume picker. If Claude is still working, this and Continue last
+  conversation ask first, since opening another conversation stops the reply.
 - Save conversation as text (Ctrl+S): save the whole conversation as a plain
   text file, every message in full, tool output included, whatever the
   conversation is showing. It offers your Documents folder rather than the

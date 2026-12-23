@@ -16,8 +16,12 @@ BUTTON = next(control for control, role in uia.CONTROL_TYPES.items()
 TARGET = Target(7, "Hydra")
 
 
+MENU_ITEM = 50011
+
+
 def place(name, role="button", dialog=None):
-    return uia.Focus(name, name, role, "", None, dialog=dialog)
+    return uia.Focus(name, name, role, "", None, dialog=dialog,
+                     control=BUTTON if role == "button" else MENU_ITEM)
 
 
 @pytest.fixture
@@ -64,6 +68,12 @@ def test_focus_arriving_on_the_pressed_button_is_not_a_change(press):
     assert result.detail == (
         "activated Move, but nothing observable changed apart from focus, "
         "which is now on button 'Move' itself.")
+
+
+def test_a_button_that_toggles_is_still_the_pressed_button():
+    focus = uia.Focus(1, "Mute", "toggle button", "", None, control=BUTTON)
+    assert focus.is_on((BUTTON, "Mute"))
+    assert not focus.is_on((MENU_ITEM, "Mute"))
 
 
 def test_a_menu_that_takes_focus_after_the_pressed_button_is_seen(

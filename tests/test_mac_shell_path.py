@@ -43,6 +43,24 @@ def test_an_existing_profile_keeps_its_lines(home):
     assert text.startswith("alias ll='ls -l'\n")
 
 
+def test_a_profile_that_is_not_utf_8_is_added_to_as_it_is(home):
+    mine = b"# caf\xe9\n"
+    (home / ".zprofile").write_bytes(mine)
+    assert mac_updater.add_to_user_path(_bin(home)) is True
+    assert (home / ".zprofile").read_bytes().startswith(mine)
+    assert mac_updater.add_to_user_path(_bin(home)) is False
+
+
+@pytest.mark.parametrize("path, owned", [
+    ("/opt/homebrew/Caskroom/claude-code/2.1.0/claude", True),
+    # npm's, under a Node that Homebrew installed.
+    ("/opt/homebrew/lib/node_modules/@anthropic-ai/claude-code/cli.js", False),
+])
+def test_only_homebrews_cask_is_updated_with_brew(monkeypatch, path, owned):
+    monkeypatch.setattr(os.path, "realpath", lambda p: p)
+    assert mac_updater.manager_owns(path) is owned
+
+
 def test_bash_has_its_own_profile_and_another_shell_is_not_guessed_at(
         home, monkeypatch):
     monkeypatch.setattr(mac_updater, "_login_shell", lambda: "bash")

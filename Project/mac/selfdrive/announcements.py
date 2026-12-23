@@ -92,10 +92,14 @@ class Listener(Heard):
                 log(f"announcements: no observer for {self._pid}: {err}")
                 return
             app = ax.AXUIElementCreateApplication(self._pid)
-            watched = [name for name in _NOTIFICATIONS
-                       if ax.AXObserverAddNotification(observer, app, name,
-                                                       None)
-                       == ax.kAXErrorSuccess]
+            watched = []
+            for name in _NOTIFICATIONS:
+                err = ax.AXObserverAddNotification(observer, app, name, None)
+                if err == ax.kAXErrorSuccess:
+                    watched.append(name)
+                else:
+                    log(f"announcements: {name} not watched for {self._pid}, "
+                        f"error {err}")
             if not watched:
                 log(f"announcements: not watching {self._pid}")
                 return
