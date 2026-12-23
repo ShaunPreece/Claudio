@@ -75,8 +75,8 @@ def account_opening(status):
     on = f", on the {plan} plan" if plan else ""
     return sign_in_dialog.Opening(
         f"You are signed in{who}{on}. Do you want to keep using this "
-        "account?\n\nTo use a different one, press Switch account. Your "
-        "browser opens at the Claude sign-in page.",
+        "account?\n\nTo use a different one, press Switch account and your "
+        "browser will open at the Claude sign-in page.",
         "&Keep this account", keeping=True)
 
 
