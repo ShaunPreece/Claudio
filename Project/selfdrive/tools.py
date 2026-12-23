@@ -633,8 +633,9 @@ def build_tools(run):
                 is_error=True,
             )
         step = await _read(run.open_target, chosen, args["description"])
-        said = f"{reports.report(step)} Target is now {chosen.name}."
+        said = reports.report(step)
         if step.get("outcome") == "done":
+            said += f" Target is now {chosen.name}."
             # Said unasked: an app can come forward with focus somewhere other
             # than where its last user left it, such as its menu bar, and a
             # key sent before a look then lands there.

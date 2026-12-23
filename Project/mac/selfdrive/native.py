@@ -91,8 +91,8 @@ _TAKES_NO_TEXT = {"AXButton", "AXCheckBox", "AXRadioButton", "AXPopUpButton",
                   "AXMenuItem"}
 
 # The attributes a control answers for itself with, in the order tried.
-# How many steps `_step_slider` takes at most: a slider of 0 to 100 in ones.
-_MOST_SLIDER_STEPS = 100
+# How many steps `_step_towards` takes at most: a slider of 0 to 100 in ones.
+_MOST_STEPS = 100
 _OWN_STATE = ("AXValue", "AXSelected", "AXExpanded", "AXDisclosing")
 # Actions that press, best first. A row offers none of them and is chosen
 # by selecting it (System Settings' sidebar).
@@ -108,6 +108,17 @@ def _settable(element, attribute):
     err, settable = ax.ax.AXUIElementIsAttributeSettable(element, attribute,
                                                          None)
     return err == ax.ax.kAXErrorSuccess and bool(settable)
+
+
+def _first_focusable_cell(row, role):
+    """The first cell of a row that takes focus, or None for anything but a
+    row. A web page's grid row (role="row" of role="grid") takes neither
+    selection nor focus; its cells take focus."""
+    if role != "AXRow":
+        return None
+    return next((cell for cell in ax.read(row, "AXChildren") or ()
+                 if ax.read(cell, "AXRole") == "AXCell"
+                 and _settable(cell, "AXFocused")), None)
 
 
 def _typed_value(role, text):
@@ -133,11 +144,17 @@ def _reads_as(shown, text):
         return False
 
 
-def _beside_stepper(element):
+def _stepper_beside(element):
+    """The stepper beside a field, which is the field's partner: the one
+    sharing its name, or else the only one beside it."""
     parent = ax.read(element, "AXParent")
-    return parent is not None and any(
-        ax.read(child, "AXRole") == "AXIncrementor"
-        for child in ax.read(parent, "AXChildren") or ())
+    steppers = [child for child in ax.read(parent, "AXChildren") or ()
+                if ax.read(child, "AXRole") == "AXIncrementor"] if (
+        parent is not None) else []
+    name = ax.name_of(element)
+    return next((stepper for stepper in steppers
+                 if name and ax.name_of(stepper) == name),
+                steppers[0] if len(steppers) == 1 else None)
 
 
 def _own_state(element):
@@ -394,6 +411,12 @@ class NativeChannel(DesktopChannel):
             now = self._browser_windows(bundle_id)
             changed = next((window for window, title in now.items()
                             if before.get(window) != title), None)
+            if changed is None:
+                # A page already open in a tab: the browser switches to that
+                # tab and nothing retitles, so the window is known by the
+                # address its page shows.
+                changed = next((window for window in now
+                                if _shows_address(window, address)), None)
             if changed is not None:
                 # THE ADDRESS, NOT THE WINDOW TITLE, which can still be the
                 # old page's while the new one loads. The window becomes the
@@ -500,21 +523,25 @@ class NativeChannel(DesktopChannel):
             raise ChannelError(f"Nothing was done: {naming} is unavailable.")
         offered = _actions(element)
         press = next((name for name in _PRESSES if name in offered), None)
+        numbered = self.numbered(target, index)
+        if numbered and numbered[0] == ax.OPTION:
+            # A combo box's item is a text field offering AXConfirm, which
+            # it refuses: an option is chosen, never pressed. Its own role
+            # would name it "text field", so it is named as the reading did.
+            press = None
+            naming = f"option '{numbered[1]}'" if numbered[1] else "option"
         before = self._witness(window)
         state_before = _own_state(element)
+        if ax.read(element, "AXRole") == "AXComboBox":
+            toggled = self._toggle_combo(window, element, naming)
+            if toggled is not None:
+                return toggled
         if press is not None:
             what = f"pressed {naming}"
             err = ax.ax.AXUIElementPerformAction(element, press)
         elif _settable(element, "AXSelected"):
             what = f"chose {naming}"
             err = ax.ax.AXUIElementSetAttributeValue(element, "AXSelected",
-                                                     True)
-        elif ax.read(element, "AXRole") == "AXComboBox" and _settable(
-                element, "AXExpanded"):
-            # AppKit's combo box offers no press: its list opens by
-            # AXExpanded, as its own button opens it.
-            what = f"opened {naming}"
-            err = ax.ax.AXUIElementSetAttributeValue(element, "AXExpanded",
                                                      True)
         elif ax.read(element, "AXRole") == "AXDisclosureTriangle" and (
                 _settable(element, "AXFocused")):
@@ -536,16 +563,50 @@ class NativeChannel(DesktopChannel):
         role = self._numbered_role(target, index, element)
         if ax.alive(element):
             changed = self._state_changed(element, role, state_before, what)
+            focusable = (element if _settable(element, "AXFocused")
+                         else _first_focusable_cell(element, role))
             if changed is None and (press is None or role in (
-                    ax.OPTION, "AXRow")) and _settable(element, "AXFocused"):
+                    ax.OPTION, "AXRow")) and focusable is not None:
                 # A web page's own tree, grid or list box takes AXSelected
-                # and ignores it: selection there follows focus.
-                ax.ax.AXUIElementSetAttributeValue(element, "AXFocused", True)
+                # and ignores it: selection there follows focus. A grid's row
+                # takes no focus at all, only its cells do.
+                ax.ax.AXUIElementSetAttributeValue(focusable, "AXFocused",
+                                                   True)
                 what = f"{what} by moving focus to it"
                 changed = self._state_changed(element, role, state_before,
                                               what, wait=True)
+                if changed is None and focusable is not element and (
+                        ax.read(focusable, "AXFocused") is True):
+                    return ActionResult(True, MOVED,
+                                        f"{what}: focus is in its first cell.")
             if changed is not None:
                 return changed
+        return self._verdict(window, before, what)
+
+    def _toggle_combo(self, window, element, naming):
+        """Open an AppKit combo box's list, or close it when open. Setting
+        AXExpanded is accepted and reads back true while the list stays
+        shut, so it opens by its own arrow button, the one way that shows
+        the list; the button does not close it again, so closing is by
+        AXExpanded. None for a combo box with no button of its own, such as
+        a web page's, which is pressed like anything else."""
+        before = self._witness(window)
+        if ax.read(element, "AXExpanded") is True:
+            what = f"closed {naming}"
+            err = ax.ax.AXUIElementSetAttributeValue(element, "AXExpanded",
+                                                     False)
+        else:
+            button = next((child for child in ax.read(element, "AXChildren")
+                           or () if ax.read(child, "AXRole") == "AXButton"),
+                          None)
+            if button is None:
+                return None
+            what = f"opened {naming}"
+            err = ax.ax.AXUIElementPerformAction(button, "AXPress")
+        _log(f"activate: {what}, error {err}")
+        if err != ax.ax.kAXErrorSuccess:
+            return ActionResult(False, NO_CHANGE,
+                                f"{naming} refused it (error {err}).")
         return self._verdict(window, before, what)
 
     def _numbered_role(self, target, index, element):
@@ -628,19 +689,24 @@ class NativeChannel(DesktopChannel):
             return ActionResult(False, NO_CHANGE,
                                 f"{naming} takes a number, and {text!r} is "
                                 f"not one.")
+        stepper = _stepper_beside(element) if role == "AXTextField" else None
+        if stepper is not None:
+            # An AppKit field sends its action only when an edit ends, and
+            # neither an AXValue write nor a replaced selection followed by
+            # focus on the stepper counts as one: the field shows the new
+            # number while the app keeps the old. The stepper's own steps
+            # reach the app each time.
+            stepped = self._step_towards(stepper, naming, text)
+            if stepped is not None:
+                return stepped
         err = ax.ax.AXUIElementSetAttributeValue(element, "AXValue", value)
         if err != ax.ax.kAXErrorSuccess:
             if role == "AXSlider":
-                stepped = self._step_slider(element, naming, text)
+                stepped = self._step_towards(element, naming, text)
                 if stepped is not None:
                     return stepped
             return ActionResult(False, NO_CHANGE,
                                 f"{naming} refused the text (error {err}).")
-        if _beside_stepper(element) and "AXConfirm" in _actions(element):
-            # A stepper's field takes what is typed only when it is
-            # confirmed, as Return or leaving the field does; until then the
-            # app still holds the old number.
-            ax.ax.AXUIElementPerformAction(element, "AXConfirm")
         deadline = time.monotonic() + _SETTLE_FOR
         while True:
             now = ax.value_text(element)
@@ -659,7 +725,7 @@ class NativeChannel(DesktopChannel):
                 f"what is in it, so it cannot be read back.",
                 action=f"put the text into {naming}")
         if ax.read(element, "AXRole") == "AXSlider":
-            stepped = self._step_slider(element, naming, text)
+            stepped = self._step_towards(element, naming, text)
             if stepped is not None:
                 return stepped
         shown = ax.one_line(now, 80) if now else "nothing"
@@ -701,9 +767,10 @@ class NativeChannel(DesktopChannel):
                             f"set {naming} to {wanted}, but it shows {shown}.")
 
     @staticmethod
-    def _step_slider(element, naming, text):
-        """A slider a web page draws itself takes AXValue and ignores it, but
-        moves by its increment and decrement actions, as VoiceOver moves it.
+    def _step_towards(element, naming, text):
+        """Move a slider or a stepper by its increment and decrement
+        actions, as VoiceOver moves it: a slider a web page draws itself
+        takes AXValue and ignores it, and a stepper's value cannot be set.
         Stepped towards `text` until it reaches or passes it, or stops
         moving. None when `text` is not a number or it offers no steps."""
         try:
@@ -711,9 +778,10 @@ class NativeChannel(DesktopChannel):
         except ValueError:
             return None
         offered = _actions(element)
-        if not {"AXIncrement", "AXDecrement"} <= offered:
+        if not {"AXIncrement", "AXDecrement"} <= offered or not isinstance(
+                ax.read(element, "AXValue"), (int, float)):
             return None
-        for _ in range(_MOST_SLIDER_STEPS):
+        for _ in range(_MOST_STEPS):
             now = ax.read(element, "AXValue")
             if not isinstance(now, (int, float)) or now == wanted:
                 break
@@ -1118,6 +1186,19 @@ class NativeChannel(DesktopChannel):
                      ax.walk_all(window.element, limit=2000)
                      if ax.read(element, "AXRole") == "AXScrollBar")
         return tuple(item.box for item in found), bars
+
+
+def _shows_address(window, address):
+    """Whether the browser window's page is at `address` (an NSURL). Only the
+    tab on show has a web area, and it comes before the toolbar in the walk
+    (Safari's is the seventh element), so a short walk finds it."""
+    for element in ax.walk_all(window, 50):
+        if ax.read(element, "AXRole") == "AXWebArea":
+            shown = ax.read(element, "AXURL")
+            return shown is not None and (
+                str(shown.absoluteString()).rstrip("/")
+                == str(address.absoluteString()).rstrip("/"))
+    return False
 
 
 def _opened(element, title):

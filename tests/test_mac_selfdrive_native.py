@@ -69,6 +69,17 @@ def test_a_row_with_no_press_is_chosen_by_selecting_it(channel, monkeypatch):
     assert result.landed and "now selected" in result.detail
 
 
+def test_a_grid_row_that_takes_no_focus_puts_focus_in_its_first_cell(
+        channel, monkeypatch):
+    cell = Element("AXCell", settable={"AXFocused"})
+    row = Element("AXRow", settable={"AXSelected"}, AXSelected=False,
+                  AXTitle="Ben, 7, 15", AXChildren=[cell])
+    monkeypatch.setattr(native, "_own_state", lambda e: (None,))
+    result = channel.activate(_aim(channel, monkeypatch, row), 1)
+    assert cell.done == [("AXFocused", True)]
+    assert result.landed and "first cell" in result.detail
+
+
 def test_an_unavailable_control_is_left_alone(channel, monkeypatch):
     button = Element("AXButton", actions={"AXPress"}, AXEnabled=False)
     with pytest.raises(native.ChannelError):
@@ -382,21 +393,58 @@ def test_a_slider_is_given_a_number_not_text():
     assert native._reads_as("70", "70.0") and not native._reads_as("7", "70")
 
 
-def test_a_combo_box_is_opened_by_its_expanded_state(channel, monkeypatch):
-    combo = Element("AXComboBox", settable=("AXExpanded",), AXTitle="Colour",
-                    AXExpanded=False)
+def test_a_combo_box_opens_by_its_button_and_closes_by_expanded(
+        channel, monkeypatch):
+    button = Element("AXButton", actions=("AXPress",))
+    combo = Element("AXComboBox", actions=("AXConfirm",),
+                    settable=("AXExpanded",), AXTitle="Colour",
+                    AXExpanded=False, AXChildren=[button])
     target = _aim(channel, monkeypatch, combo)
     channel.activate(target, 1)
-    assert ("AXExpanded", True) in combo.done
+    assert button.done == ["AXPress"] and combo.done == []
+    combo.attrs["AXExpanded"] = True
+    channel.activate(target, 1)
+    assert combo.done == [("AXExpanded", False)]
 
 
-def test_a_steppers_field_is_confirmed_so_the_app_takes_it(channel,
-                                                            monkeypatch):
-    field = Element("AXTextField", actions=("AXConfirm",),
-                    settable=("AXValue",), AXTitle="Quantity")
-    group = Element("AXGroup", AXChildren=[field, Element("AXIncrementor")])
-    field.attrs["AXParent"] = group
+def test_a_combo_box_option_is_chosen_not_confirmed(channel, monkeypatch):
+    option = Element("AXTextField", actions=("AXConfirm",),
+                     settable=("AXSelected",), AXValue="Blue")
+    target = _aim(channel, monkeypatch, option)
+    channel._numbered["1"] = {1: (ax.OPTION, "Blue")}
+    result = channel.activate(target, 1)
+    assert option.done[0] == ("AXSelected", True)
+    assert "option 'Blue'" in result.detail
+
+
+def test_a_steppers_field_is_set_by_its_steppers_steps(channel, monkeypatch):
+    field = Element("AXTextField", settable=("AXValue", "AXSelectedText"),
+                    AXTitle="Quantity", AXValue="3")
+    stepper = Element("AXIncrementor", actions=("AXIncrement", "AXDecrement"),
+                      AXTitle="Quantity", AXValue=3.0)
+    field.attrs["AXParent"] = Element("AXGroup", AXChildren=[field, stepper])
     target = _aim(channel, monkeypatch, field)
     monkeypatch.setattr(ax, "value_text", lambda e: e.attrs.get("AXValue"))
-    channel.set_field(target, 1, "5")
-    assert "AXConfirm" in field.done
+
+    def step(e, action):
+        e.done.append(action)
+        e.attrs["AXValue"] += 1 if action == "AXIncrement" else -1
+        field.attrs["AXValue"] = str(int(e.attrs["AXValue"]))
+        return ax.ax.kAXErrorSuccess
+
+    monkeypatch.setattr(ax.ax, "AXUIElementPerformAction", step)
+    result = channel.set_field(target, 1, "5")
+    assert stepper.done == ["AXIncrement", "AXIncrement"]
+    assert field.done == [] and result.landed
+
+
+def test_a_browser_window_is_known_by_the_address_its_page_shows(channel):
+    from AppKit import NSURL
+    page = Element("AXWebArea",
+                   AXURL=NSURL.URLWithString_("http://127.0.0.1:8765/form.html"))
+    window = Element("AXWindow", AXChildren=[Element("AXGroup",
+                                                     AXChildren=[page])])
+    assert native._shows_address(
+        window, NSURL.URLWithString_("http://127.0.0.1:8765/form.html"))
+    assert not native._shows_address(
+        window, NSURL.URLWithString_("http://127.0.0.1:8765/other.html"))

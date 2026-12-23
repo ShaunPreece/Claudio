@@ -51,12 +51,17 @@ Renamed to its version when that version is built.
 - Changed: App settings asks what the assistant speaks with first, the natural
   voice, a Windows voice or your screen reader, and then lists only the voices
   for that, instead of every voice in one long list.
+- New: Claudio has its own icon, a speech bubble with sound waves.
+- Fixed: pausing Self Drive while it says what it is about to do now stops
+  that step. It used to go ahead anyway.
 
 ## Mac, not yet released
 
 Kept for the first Mac release's notes. The Windows build never reads this
 section, since its heading is not a version.
 
+- New: Claudio has its own icon, a speech bubble with sound waves, for the
+  app and its item in the menu bar, which follows the menu bar's colour.
 - New: on a Mac, Command and the key to the left of Z moves to your next
   Claudio window, and with Shift to the one before.
 - New: Claudio can update itself on a Mac. Check for Claudio updates

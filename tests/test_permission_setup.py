@@ -267,3 +267,37 @@ def test_system_settings_is_closed_only_when_the_steps_opened_it(
                         lambda: shut.append(True))
     run([step("accessibility", in_settings=True)], wx.ID_OK, wx.ID_OK)
     assert bool(shut) is closed
+
+
+@pytest.mark.parametrize("prompt_at, opened", [
+    # The system's prompt came: the page is left to it.
+    (0.5, 0),
+    # Nothing came, as for a second request in one process: the page opens,
+    # once.
+    (None, 1),
+])
+def test_the_settings_page_opens_when_no_prompt_comes(monkeypatch, prompt_at,
+                                                      opened):
+    from types import SimpleNamespace
+
+    clock = [0.0]
+    later = []
+    monkeypatch.setattr(permission_setup.time, "monotonic", lambda: clock[0])
+    monkeypatch.setattr(permission_setup.wx, "CallLater",
+                        lambda _ms, work, *args: later.append(
+                            lambda: work(*args)))
+    monkeypatch.setattr(
+        permission_setup.foreground, "bring_new_forward",
+        lambda _before: prompt_at is not None and clock[0] >= prompt_at)
+    pages = []
+    dialog = SimpleNamespace(
+        _step=SimpleNamespace(key="screen_recording",
+                              open_settings=lambda: pages.append(True)),
+        _fronting=None)
+    dialog._front_prompt = lambda *args: (
+        permission_setup.WaitDialog._front_prompt(dialog, *args))
+    dialog._front_prompt(None, 0.0)
+    while later:
+        clock[0] += 0.25
+        later.pop(0)()
+    assert len(pages) == opened

@@ -166,7 +166,8 @@ def _accessibility():
         in_settings=True,
         on_main=True,
         offered=lambda: settings.STOP_READER_OFFERED.save(True),
-        point_at_switch=_point_at_switch)
+        point_at_switch=_point_at_switch,
+        open_settings=stop_reader_permission.open_settings)
 
 
 # ---- hearing when VoiceOver finishes ---------------------------------------
@@ -272,7 +273,8 @@ def _screen_capture():
         on_main=True,
         in_settings=True,
         point_at_switch=_point_at_switch,
-        quit_offered=_quit_offered)
+        quit_offered=_quit_offered,
+        open_settings=lambda: _open_page("ScreenCapture"))
 
 
 def _quit_offered():

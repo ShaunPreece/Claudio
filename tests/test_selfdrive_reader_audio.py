@@ -154,7 +154,7 @@ class Gate:
         self.log.append("hold")
 
     def announce_step(self, description):
-        pass
+        self.log.append("announced")
 
     def aborted(self):
         return False
@@ -187,8 +187,10 @@ def test_a_silent_drive_waits_before_the_gate(log):
     run = _run(log, waiting=True)
     assert run.do("press Tab", _perform(log))["outcome"] == DONE
     assert run.act("press Send", _perform(log))["outcome"] == DONE
-    # Before the gate, so a key pressed during the wait pauses THIS step.
-    assert log == ["waited", "hold", "acted", "waited", "hold", "ask", "acted"]
+    # Before the gate, so a key pressed during the wait pauses THIS step. A
+    # free step holds again after its announcement, for a pause during it.
+    assert log == ["waited", "hold", "announced", "hold", "acted",
+                   "waited", "hold", "ask", "acted"]
 
 
 def test_any_other_drive_does_not_wait(log):

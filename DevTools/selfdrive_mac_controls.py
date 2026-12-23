@@ -3,7 +3,7 @@ reports on a Mac: the counterpart of `selfdrive_controls.html`, which covers
 a web page's. Every control is wx's native one, so each is the AppKit control
 a Mac app would use: push and toggle buttons, a three-state checkbox, radio
 buttons, a pop-up button, a combo box, plain, secure, multi-line and search
-fields, a stepper with its field, a slider, a date picker, a list, a table
+fields, a stepper with its field (wx's, and one of AppKit's own), a slider, a date picker, a list, a table
 with columns, an outline, tabs, a link, a menu bar with a submenu and
 checkable items, a sheet and a modal dialog.
 
@@ -13,13 +13,18 @@ whether an action reached the app, beside what Self Drive reported.
 IT OPENS A WINDOW AND TAKES THE FRONT, so ask before running it. Nothing is
 saved or sent anywhere.
 
-Run it with Claudio Dev's own Python, or VoiceOver announces the window as
-"Python":
+For a drive from the installed Claudio, run it with Claudio Dev's own
+Python, or VoiceOver announces the window as "Python":
   "$HOME/Applications/Claudio Dev.app/Contents/MacOS/python" \\
       DevTools/selfdrive_mac_controls.py
+For a drive from Claudio Dev, run it with `.venv/bin/python` instead: Self
+Drive leaves out every window of its own executable, so under Claudio Dev's
+Python the window is never listed.
 """
 
 
+import AppKit
+import Foundation
 import objc
 import wx
 import wx.adv
@@ -38,6 +43,25 @@ def _name(control, label):
         if view.respondsToSelector_("documentView") and view.documentView():
             view = view.documentView()
         view.setAccessibilityLabel_(label)
+
+
+class _StepperSync(Foundation.NSObject):
+    """Target of both halves of the AppKit stepper: each copies its value to
+    the other and reports it on the status line."""
+
+    def initWithField_stepper_say_(self, field, stepper, say):
+        self = objc.super(_StepperSync, self).init()
+        self.field, self.stepper, self.say = field, stepper, say
+        for control in (field, stepper):
+            control.setTarget_(self)
+            control.setAction_("changed:")
+        return self
+
+    def changed_(self, sender):
+        value = sender.integerValue()
+        self.field.setIntegerValue_(value)
+        self.stepper.setIntegerValue_(value)
+        self.say(f"Boxes is {value}.")
 
 
 class ControlsFrame(wx.Frame):
@@ -83,6 +107,34 @@ class ControlsFrame(wx.Frame):
     def _group(self, parent, title):
         box = wx.StaticBox(parent, label=title)
         return box, wx.StaticBoxSizer(box, wx.VERTICAL)
+
+    def _appkit_stepper(self, parent):
+        """A field and stepper made of AppKit's own NSTextField and NSStepper,
+        kept in step the way an AppKit app keeps them. wx's SpinCtrl keeps its
+        own count and does not keep its NSStepper's value in step with the
+        field, so what Self Drive reads from it says nothing about a real
+        app's stepper."""
+        host = wx.Panel(parent, size=(120, 28))
+        view = objc.objc_object(c_void_p=host.GetHandle())
+        field = AppKit.NSTextField.alloc().initWithFrame_(
+            Foundation.NSMakeRect(0, 2, 70, 22))
+        stepper = AppKit.NSStepper.alloc().initWithFrame_(
+            Foundation.NSMakeRect(74, 0, 19, 28))
+        stepper.setMinValue_(0)
+        stepper.setMaxValue_(20)
+        stepper.setIntegerValue_(3)
+        field.setIntegerValue_(3)
+        for control in (field, stepper):
+            control.setAccessibilityLabel_("Boxes")
+            view.addSubview_(control)
+        self._stepper_sync = _StepperSync.alloc().initWithField_stepper_say_(
+            field, stepper, self.say)
+
+        row = wx.BoxSizer(wx.HORIZONTAL)
+        row.Add(wx.StaticText(parent, label="Boxes:"), 0,
+                wx.ALIGN_CENTER_VERTICAL | wx.RIGHT, 6)
+        row.Add(host, 1, wx.EXPAND)
+        return row
 
     # ---- buttons and choices --------------------------------------------------
 
@@ -183,6 +235,7 @@ class ControlsFrame(wx.Frame):
             f"Quantity is {e.GetPosition()}."))
         sizer.Add(self._labelled(box, "Quantity", quantity), 0,
                   wx.EXPAND | wx.ALL, 3)
+        sizer.Add(self._appkit_stepper(box), 0, wx.EXPAND | wx.ALL, 3)
 
         volume = wx.Slider(box, value=40, minValue=0, maxValue=100)
         volume.Bind(wx.EVT_SLIDER, lambda e: self.say(

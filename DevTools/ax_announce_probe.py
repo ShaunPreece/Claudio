@@ -26,6 +26,7 @@ _NOTIFICATIONS = (
     "AXAnnouncementRequested", "AXFocusedUIElementChanged",
     "AXFocusedWindowChanged", "AXWindowCreated", "AXValueChanged",
     "AXTitleChanged", "AXLayoutChanged", "AXLiveRegionChanged",
+    "AXLiveRegionCreated",
 )
 _PRIORITIES = {10: "low", 50: "medium", 90: "high"}
 

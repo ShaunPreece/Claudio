@@ -21,6 +21,7 @@ import sys
 import wx
 import wx.adv
 
+import tray_image
 from applog import log
 from ui import dark_mode
 
@@ -64,6 +65,7 @@ class TrayIcon(wx.adv.TaskBarIcon):
         # no handle to it, so it is the one top-level window that is new.
         before = set(wx.GetTopLevelWindows())
         self.SetIcon(self._icon, tooltip)
+        tray_image.dress(self)
         for window in set(wx.GetTopLevelWindows()) - before:
             dark_mode.theme_popup_menus(window)
         self.Bind(wx.adv.EVT_TASKBAR_LEFT_UP, self._on_click)
@@ -86,6 +88,7 @@ class TrayIcon(wx.adv.TaskBarIcon):
         if text != self._tooltip:
             self._tooltip = text
             self.SetIcon(self._icon, text)
+            tray_image.dress(self)
 
     def _on_click(self, _event=None):
         self._show(0)
