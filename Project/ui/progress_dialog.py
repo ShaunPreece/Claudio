@@ -156,14 +156,18 @@ class ProgressDialog(ThemedDialog):
             self.steps.say(f"{quarters * 25} percent.", kind=_READING)
 
     def finish(self, title, heading, button_label, complete, retry=False,
-               details=""):
+               details="", retry_heading=""):
         """The work is over: the outcome replaces the status, and the
         buttons are the way on. `complete` fills the bar; a failure leaves it
         where it stopped, so its last reading is not swallowed. `retry`
-        offers Try again, and takes the focus. `details` goes in the status
-        box in place of the heading, to be read there and never spoken."""
+        offers Try again, and takes the focus. `retry_heading` is what that
+        attempt opens with, where it differs from this one. `details` goes in
+        the status box in place of the heading, to be read there and never
+        spoken."""
         if not self:
             return
+        if retry_heading:
+            self._opening = (self._opening[0], retry_heading)
         self.running = False
         self._timer.Stop()
         self._beat.Stop()

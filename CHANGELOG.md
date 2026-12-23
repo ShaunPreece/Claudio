@@ -54,6 +54,14 @@ Renamed to its version when that version is built.
 - New: Claudio has its own icon, a speech bubble with sound waves.
 - Fixed: pausing Self Drive while it says what it is about to do now stops
   that step. It used to go ahead anyway.
+- Fixed: the Voice Assistant's natural voice and the listen lock carry on
+  after a problem switching to new headphones or a new microphone. The voice
+  could go silent until Claudio was restarted.
+- Fixed: choosing Log in or change account says that your account is being
+  checked, and choosing it twice no longer opens two sign-in windows.
+- Fixed: Try again, after a voice download that failed part way, gives the
+  size and progress of what is still to come rather than of the whole
+  download.
 
 ## Mac, not yet released
 

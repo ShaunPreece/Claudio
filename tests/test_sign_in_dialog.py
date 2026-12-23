@@ -5,6 +5,8 @@ browser watcher replaced, so nothing opens, no browser starts, and no window of
 the user's is mistaken for one.
 """
 
+from types import SimpleNamespace
+
 import pytest
 
 
@@ -14,7 +16,7 @@ pytestmark = pytest.mark.usefixtures("no_focus")
 
 import foreground  # noqa: E402
 from helpers import heard_name, tab_stops, windows_only  # noqa: E402
-from ui import sign_in_dialog  # noqa: E402
+from ui import sign_in, sign_in_dialog  # noqa: E402
 
 
 @pytest.fixture
@@ -356,3 +358,31 @@ def test_the_result_dialog_builds(app, offer_terminal):
     dialog = sign_in_dialog._ResultDialog(
         None, "Signed in", "You are signed in.", offer_terminal)
     dialog.Destroy()
+
+
+def test_the_command_given_twice_opens_one_window(monkeypatch):
+    """The account check takes seconds, and the second answer would arrive
+    inside the first window's modal loop."""
+    probes, opened, said = [], [], []
+    monkeypatch.setattr(sign_in, "run_off_ui",
+                        lambda _work, done, *_a, **_k: probes.append(done))
+    command = sign_in.SignIn(SimpleNamespace(
+        set_status=lambda _text: None, show_state=lambda: None, cwd=None,
+        engine=None, conversation_in_progress=lambda: False,
+        transcript=SimpleNamespace(announce=said.append,
+                                   focus_input=lambda: None)))
+
+    def window(*_args, **_options):
+        opened.append(True)
+        # Again from inside the window's modal loop.
+        command.on_login_account()
+        return sign_in_dialog.CANCELLED, None, ""
+
+    monkeypatch.setattr(sign_in, "sign_in", window)
+    command.on_login_account()
+    command.on_login_account()
+    assert len(probes) == len(said) == 1
+    probes[0](None)
+    assert opened == [True] and len(probes) == 1
+    command.on_login_account()
+    assert len(probes) == 2

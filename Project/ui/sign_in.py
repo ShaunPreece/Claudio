@@ -109,8 +109,16 @@ class SignIn:
 
     def __init__(self, frame):
         self.frame = frame
+        # From the command until the Sign in window closes. A second probe's
+        # answer would otherwise open a second window over the first.
+        self._under_way = False
 
     def on_login_account(self, _event=None):
+        if self._under_way:
+            return
+        self._under_way = True
+        self.frame.set_status("Checking your account")
+        self.frame.transcript.announce("Checking your account, please wait.")
         # Who is signed in first, as setup asks, so the window can say so.
         # A probe that fails opens it as if nobody were.
         run_off_ui(updater.auth_status, self._sign_in,
@@ -118,9 +126,16 @@ class SignIn:
                    name="login-auth")
 
     def _sign_in(self, status):
+        try:
+            self._open_window(status)
+        finally:
+            self._under_way = False
+
+    def _open_window(self, status):
         frame = self.frame
         if not frame:
             return
+        frame.show_state()
         intro, cancel_label = account_intro(status) or ("", "Cancel")
         # A conversation in progress is kept: it would be lost to a restart,
         # so the user is told how to move onto the new login instead.

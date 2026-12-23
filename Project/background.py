@@ -96,8 +96,8 @@ def assistant_about(key, download_mb):
         "instructions you can edit.\n\n"
         "Switching it on downloads speech recognition, about "
         f"{download_mb} megabytes, the first time. {voice_choice_words()} "
-        "The voice, the speed, the voice key and "
-        "the microphone timings are in App settings, under Voice."
+        "The voice and the speed are in App settings, on the Voice Assistant "
+        "tab. The voice key and the microphone timings are on the Voice tab."
     )
 
 

@@ -7,10 +7,12 @@ import threading
 import time
 from types import SimpleNamespace
 
+import numpy as np
 import pytest
 
 import sound_devices
-from voice import audio_streams, recorder
+from helpers import settle
+from voice import audio_streams, kokoro, recorder
 
 
 AIRPODS = ("airpods-uid", "AirPods")
@@ -46,25 +48,37 @@ def system(monkeypatch):
     """A fake PortAudio, whose streams open on the default it last read, and
     a system whose defaults the test sets."""
     state = SimpleNamespace(defaults=(DESK, SPEAKERS), refreshes=0,
-                            streams=[])
+                            restart_fails=0, streams=[])
     state.read = state.defaults
 
     def opener(kind):
         def make(**kwargs):
+            if not fake._initialized:
+                raise OSError("PortAudio not initialized")
             device = state.read[0 if kind == "in" else 1]
             stream = Stream(device, **kwargs)
             state.streams.append(stream)
             return stream
         return make
 
+    def terminate():
+        if not fake._initialized:
+            raise OSError("PortAudio not initialized")
+        fake._initialized -= 1
+
     def initialize():
+        if state.restart_fails:
+            state.restart_fails -= 1
+            raise OSError("PortAudio did not start")
+        fake._initialized += 1
         state.refreshes += 1
         state.read = state.defaults
 
-    monkeypatch.setitem(sys.modules, "sounddevice", SimpleNamespace(
+    fake = SimpleNamespace(
         InputStream=opener("in"), OutputStream=opener("out"),
-        PortAudioError=OSError, _terminate=lambda: None,
-        _initialize=initialize))
+        PortAudioError=OSError, _initialized=1, _terminate=terminate,
+        _initialize=initialize)
+    monkeypatch.setitem(sys.modules, "sounddevice", fake)
     monkeypatch.setattr(sound_devices, "defaults", lambda: state.defaults)
     monkeypatch.setattr(audio_streams, "_open", [])
     monkeypatch.setattr(audio_streams, "_started", False)
@@ -183,6 +197,40 @@ def test_a_hung_stop_is_abandoned_rather_than_freezing(system, monkeypatch):
     assert voice._stream.device == SPEAKERS and not voice._stream.closed
     # And nothing is tried again.
     assert not audio_streams.refresh()
+
+
+def test_a_restart_that_fails_is_tried_again_at_the_next_check(system):
+    moved = []
+    stream = audio_streams.open_input(lambda *a: None, 16000, movable=True,
+                                      on_moved=moved.append)
+    system.defaults = (AIRPODS, SPEAKERS)
+    system.restart_fails = 1
+    assert not audio_streams.refresh()
+    # Even with the defaults back as they were, PortAudio has no list.
+    system.defaults = (DESK, SPEAKERS)
+    assert audio_streams.refresh()
+    assert stream._stream.device == DESK and moved == ["Desk mic"]
+    assert not audio_streams.refresh()
+
+
+def test_the_natural_voice_plays_on_after_a_restart_that_fails(system):
+    player = kokoro.Player(lambda: audio_streams.open_output(24000))
+    clip = np.zeros((10, 2), dtype="float32")
+    try:
+        player.play(clip, player.generation)
+        assert settle(lambda: not player.busy)
+        system.defaults = (DESK, ("airpods-out", "AirPods"))
+        system.restart_fails = 1
+        # Costs the clip it met.
+        player.play(clip, player.generation)
+        assert settle(lambda: not player.busy)
+        player.play(clip, player.generation)
+        assert settle(lambda: not player.busy)
+        assert not player.failed
+        assert system.streams[-1].device == ("airpods-out", "AirPods")
+        assert len(system.streams[-1].written) == 1
+    finally:
+        player.close()
 
 
 def test_a_closed_stream_is_not_reopened(system):

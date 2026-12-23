@@ -351,10 +351,33 @@ def test_a_cancelled_download_is_not_a_crash(monkeypatch, stopped_in):
     monkeypatch.setattr(voice_setup.models, "download", models_download)
     monkeypatch.setattr(voice_setup.kokoro, "bytes_to_download", lambda: 10)
     monkeypatch.setattr(voice_setup.kokoro, "download", kokoro_download)
-    download = voice_setup._Download(True, "base.en", 10, 10, "Ready.")
+    download = voice_setup._Download(True, "base.en", "Ready.")
     assert download._work(dialog) is False
     download._done(dialog, False)
     assert download.ready is False
+
+
+def test_a_retry_is_measured_against_what_is_still_missing(voice_files,
+                                                           monkeypatch):
+    from ui import voice_setup
+
+    monkeypatch.setattr(voice_setup.models, "bytes_to_download",
+                        lambda _model: 0)
+    monkeypatch.setattr(voice_setup, "log", lambda *_a, **_k: None)
+    monkeypatch.setattr(voice_setup.wx, "CallAfter", lambda work: work())
+    finished, reports = {}, []
+    dialog = SimpleNamespace(
+        stop=threading.Event(),
+        progress=lambda *report: reports.append(report),
+        finish=lambda *_a, **options: finished.update(options))
+    download = voice_setup._Download(True, "base.en", "Ready.")
+    assert "about 4 megabytes" in download.heading()
+    # The first attempt gets the model file and fails on the voices.
+    (voice_files.folder / "a.onnx").write_bytes(voice_files.blobs["a.onnx"])
+    download._failed(dialog, OSError("offline"))
+    assert "about 1 megabytes" in finished["retry_heading"]
+    assert download._work(dialog) is True
+    assert reports == [(1 << 20, 1 << 20)]
 
 
 # ---- the progress window ----------------------------------------------------
@@ -435,6 +458,14 @@ def test_try_again_runs_the_work_once_more_in_the_same_window(window):
     assert dialog.stop is not first_stop
     assert dialog.said[-1] == "Doing it."
     assert window.started[-1] is dialog
+
+
+def test_try_again_opens_with_the_heading_it_was_given(window):
+    dialog = window(cancel_label="&Cancel")
+    dialog.finish("Failed", "It failed.", "&Close", complete=False,
+                  retry=True, retry_heading="Doing the rest.")
+    dialog._again()
+    assert dialog.said[-1] == "Doing the rest."
 
 
 # ---- when the background starts ----------------------------------------------

@@ -27,6 +27,9 @@ which sounddevice offers as `_terminate` and `_initialize`. That takes about
     refresh is tried again in this process, as PortAudio may be wedged. The
     owner of the lost stream sees a dead device, and the listen lock ends
     saying the microphone stopped, rather than the process freezing.
+  - A PORTAUDIO THAT WILL NOT START AGAIN IS TRIED AGAIN at the next check.
+    Until then the streams that were to move are silent, which their owners
+    see as a dead device, and opening one raises.
 
 Lock order: the module's lock, then a stream's own lock. A stream's lock is
 held only around one call into PortAudio.
@@ -47,7 +50,8 @@ STOP_TIMEOUT_S = 2.0
 
 _lock = threading.RLock()
 _open = []
-# The defaults PortAudio's list was read with; None until PortAudio starts.
+# The defaults PortAudio's list was read with; None while it has no list,
+# before it starts and after a restart that failed.
 _seen = None
 _started = False
 # New defaults waiting to settle, and when they were first seen.
@@ -81,7 +85,8 @@ def refresh():
     """Read PortAudio's devices afresh if the system's defaults have changed
     since it last did, moving every movable stream onto them. False when
     nothing changed, when the change has not settled, when a stream that
-    cannot move is open, or once a stop has hung."""
+    cannot move is open, when PortAudio would not restart, or once a stop has
+    hung."""
     moved = []
     with _lock:
         global _seen, _pending, _pending_since, _stuck
@@ -101,7 +106,6 @@ def refresh():
                 _pending, _pending_since = now, time.monotonic()
             if time.monotonic() - _pending_since < SETTLE_S:
                 return False
-        _pending = None
         hung = [stream for stream in streams if not stream.suspend()]
         if hung:
             _stuck = True
@@ -114,8 +118,14 @@ def refresh():
                 if stream not in hung:
                     stream.resume(sd)
             return False
-        sd._terminate()
-        sd._initialize()
+        try:
+            _restart(sd)
+        except Exception as exc:  # noqa: BLE001 - logged, and tried again at the next check
+            _seen = None
+            log(f"sound devices: PortAudio did not restart: {exc!r}",
+                name="voice")
+            return False
+        _pending = None
         log(f"sound devices: PortAudio refreshed for input "
             f"{_name(now[0])!r}, output {_name(now[1])!r}", name="voice")
         before, _seen = _seen, now
@@ -129,6 +139,14 @@ def refresh():
             if stream.on_moved is not None and now[0] is not None:
                 stream.on_moved(_name(now[0]))
     return True
+
+
+def _restart(sd):
+    # Already terminated after a restart that failed to initialize, and
+    # terminating it twice raises.
+    if sd._initialized:
+        sd._terminate()
+    sd._initialize()
 
 
 def _name(device):

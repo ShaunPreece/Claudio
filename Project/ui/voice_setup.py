@@ -33,27 +33,15 @@ _FAILED = (
 _MB = 1024 * 1024
 
 
-def bytes_needed(natural, model):
-    """(voice bytes, speech recognition bytes) still to download, for a
-    natural voice or not, and the speech recognition model `model`."""
-    return (kokoro.bytes_to_download() if natural else 0,
-            models.bytes_to_download(model))
-
-
 def run(parent, natural, model, ready_heading):
     """Download whatever is missing. `natural`: a natural voice is chosen, so
     Kokoro is wanted. `ready_heading` is what the window says once everything
     is here. Returns NOT_NEEDED with no window when nothing is missing."""
-    voice_bytes, model_bytes = bytes_needed(natural, model)
-    if not voice_bytes + model_bytes:
+    download = _Download(natural, model, ready_heading)
+    if not download.total:
         return NOT_NEEDED
-    download = _Download(natural, model, model_bytes, voice_bytes,
-                         ready_heading)
     dlg = ProgressDialog(
-        parent, "Downloading voice files",
-        f"Downloading {_what(voice_bytes, model_bytes)}, about "
-        f"{round((voice_bytes + model_bytes) / _MB)} megabytes. This happens "
-        "once.",
+        parent, "Downloading voice files", download.heading(),
         "Download progress:", download.start, cancel_label="&Cancel")
     try:
         dlg.ShowModal()
@@ -69,14 +57,25 @@ class _Download:
     client cannot be stopped part way, so a Cancel during it waits only for
     that much."""
 
-    def __init__(self, natural, model, model_bytes, voice_bytes,
-                 ready_heading):
+    def __init__(self, natural, model, ready_heading):
         self.ready = False
         self._natural = natural
         self._model = model
-        self._model_bytes = model_bytes
-        self._total = model_bytes + voice_bytes
         self._ready_heading = ready_heading
+        self._measure()
+
+    def _measure(self):
+        """What the next attempt has to fetch. A failed one keeps the files
+        it finished, and `kokoro.download` counts from 0 over the rest."""
+        self._voice_bytes = (kokoro.bytes_to_download() if self._natural
+                             else 0)
+        self._model_bytes = models.bytes_to_download(self._model)
+        self.total = self._voice_bytes + self._model_bytes
+
+    def heading(self):
+        return (f"Downloading {_what(self._voice_bytes, self._model_bytes)}, "
+                f"about {round(self.total / _MB)} megabytes. This happens "
+                "once.")
 
     def start(self, dialog):
         run_off_ui(lambda: self._work(dialog),
@@ -108,7 +107,7 @@ class _Download:
         # A dead wx window is falsy, so a report after it has closed is
         # dropped rather than raised on.
         wx.CallAfter(lambda: dialog and dialog.progress(received,
-                                                        self._total))
+                                                        self.total))
 
     def _done(self, dialog, finished):
         if not finished:
@@ -119,8 +118,9 @@ class _Download:
 
     def _failed(self, dialog, exc):
         log(f"voice download failed: {exc!r}", name="voice")
+        self._measure()
         dialog.finish("Download failed", _FAILED, "&Close", complete=False,
-                      retry=True)
+                      retry=True, retry_heading=self.heading())
 
 
 def _what(voice_bytes, model_bytes):
