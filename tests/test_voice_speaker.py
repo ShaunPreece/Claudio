@@ -341,6 +341,26 @@ def test_a_natural_voice_not_on_disk_is_never_fetched_by_the_speaker(
         speaker.close()
 
 
+def test_a_voice_downloaded_since_is_not_called_missing(monkeypatch):
+    """Saving a natural voice starts the speaker before the download that
+    save offers."""
+    downloaded = []
+    monkeypatch.setattr(kokoro, "is_downloaded", lambda: bool(downloaded))
+    monkeypatch.setattr(speaker_module.channels, "system_voice",
+                        lambda *_a, **_k: FakeSystemVoice())
+    speaker = speaker_module.Speaker(kokoro.setting_for("af_heart"))
+    try:
+        spoken = []
+        monkeypatch.setattr(speaker._natural, "speak",
+                            lambda text, **_k: spoken.append(text))
+        downloaded.append(True)
+        speaker.say("Hello.")
+        assert settle(lambda: spoken)
+        assert spoken == ["Hello."]
+    finally:
+        speaker.close()
+
+
 @pytest.mark.parametrize("answers_with_an_error", [True, False])
 def test_a_line_the_user_cuts_off_drops_the_rest_of_the_answer(
         monkeypatch, answers_with_an_error):

@@ -111,7 +111,10 @@ class Speaker:
         Mac's system voice; Windows' voice speaks at its own."""
         generation = self._generation
         if self._notice and text:
-            text, self._notice = f"{self._notice} {text}", None
+            notice, self._notice = self._notice, None
+            # App settings can have downloaded the voice since.
+            if not kokoro.is_downloaded():
+                text = f"{notice} {text}"
         for sentence in split(text or ""):
             self._queue.put((generation, (sentence, volume)))
 
