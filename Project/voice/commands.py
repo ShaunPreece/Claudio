@@ -31,6 +31,9 @@ _STOP_LISTENING = frozenset({
 
 
 def _whole(text):
+    """The words of `text` alone, without "Hey Claudio" ahead of them, which
+    changes who a command is for and never which command it is."""
+    text = after_name(text) or text
     # Apostrophes dropped rather than spaced, so "that's" is one word.
     text = (text or "").lower().replace("'", "").replace("’", "")
     return " ".join(re.sub(r"[^a-z ]+", " ", text).split())
@@ -253,6 +256,12 @@ def switch(text):
 _ADDRESS = re.compile(
     r"^\s*(?:hey|hay|hi|ok|okay)[\s,]+([a-z]+)\s*[,.!?:;]+\s*(.*)$",
     re.IGNORECASE | re.DOTALL)
+# Said without a pause, there is no punctuation: "Hey Claudio stop". Only
+# after a greeting nobody opens a remark with, which "OK" is ("OK Claudio
+# should start faster"), and not for "Hey Claude Code is slow today".
+_ADDRESS_RUN_ON = re.compile(
+    r"^\s*(?:hey|hay|hi)[\s,]+([a-z]+)\s+(?!code\b)(.*)$",
+    re.IGNORECASE | re.DOTALL)
 
 # Whisper does not know the name, though primed with it (`service.HOTWORDS`),
 # and writes it differently from one sentence to the next: Claudio, Cloudio,
@@ -295,7 +304,8 @@ def name_alone(text):
 def after_name(text):
     """What follows "Hey Claudio," at the start of `text`, or None when it
     does not start by addressing Claudio."""
-    found = _ADDRESS.match(text or "")
+    text = text or ""
+    found = _ADDRESS.match(text) or _ADDRESS_RUN_ON.match(text)
     if found is None or not _is_name(found.group(1)):
         return None
     return found.group(2).strip()
@@ -303,16 +313,9 @@ def after_name(text):
 
 def claudio_request(text):
     """What follows "Hey Claudio," at the start of `text`, for the assistant
-    alone, or None. A command after it ("Claudio, stop listening", "Claudio,
-    repeat that") is left to where the words were going, which already
-    takes "Claudio" as a lead-in."""
+    alone, or None. Whatever it is: "Hey Claudio, stop" stops the assistant,
+    and never the project in front."""
     rest = after_name(text)
-    if rest is None:
-        return None
-    if not _whole(rest):
-        return None
-    if (switch(rest) is not None or read_back(rest) or wants_stop(rest)
-            or wants_stop_listening(rest) or wants_mute(rest)
-            or wants_unmute(rest) or wants_new_conversation(rest)):
+    if rest is None or not _whole(rest):
         return None
     return rest[0].upper() + rest[1:]

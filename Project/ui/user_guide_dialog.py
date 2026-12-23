@@ -81,9 +81,11 @@ _VOICE = f"""\
   the assistant" to talk to the Voice Assistant, and "which project?" to hear who you are talking to.
   Start with Hey Claudio, as in "Hey Claudio, what time is it?", and that
   one sentence goes to the Voice Assistant wherever you are, while you
-  carry on talking to the same project after it. Hey Claudio has to come
-  first, followed by a pause, so "Claudio should start faster" said to a
-  project is sent to the project. Hi Claudio, OK Claudio and Hey Claude
+  carry on talking to the same project after it. That includes commands:
+  "Hey Claudio, stop" stops the assistant, and "stop" on its own stops the
+  project or Self Drive you are talking to. Hey Claudio has to come
+  first, so "Claudio should start faster" said to a project is sent to the
+  project. Hi Claudio, OK Claudio and Hey Claude
   work too. Say Hey Claudio on its own and it answers "Yes?": what you say
   next, within {voice_listener.ANSWER_CALL_WITHIN_S} seconds, goes to it.
   [Windows] The voice key is a double tap of Control unless you choose another: a

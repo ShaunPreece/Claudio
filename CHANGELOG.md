@@ -22,6 +22,9 @@ Renamed to its version when that version is built.
   listening, and all of "Listen lock on". Many headsets go silent for a
   moment as their microphone opens, and that swallowed them. The microphone
   still opens as soon as you press the key.
+- Fixed: everything you say after Hey Claudio now goes to the Voice Assistant.
+  Short commands, such as "Hey Claudio, stop", used to go to the project in
+  front as a message, and so did "Hey Claudio" said without a pause after it.
 - Fixed: after a message a minute long, the listen lock no longer plays the
   nothing heard sound for the quiet that follows it.
 - Fixed: Default in the Model menu now always means the same model. If your

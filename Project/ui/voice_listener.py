@@ -504,15 +504,27 @@ class VoiceListener:
         if request is _CALLED:
             self._answer_call()
             return
-        if request is not None:
-            self._to_assistant(request)
-            return
         switch = commands.switch(text)
         if switch is not None:
             self._idle()
-            self._post(self._switch, *switch, text, going_to, False)
+            self._post(self._switch, *switch, text,
+                       self._if_no_project(switch, request, going_to), False)
+            return
+        if request is not None:
+            self._to_assistant(request)
             return
         self._deliver(going_to, text)
+
+    @staticmethod
+    def _if_no_project(switch, request, going_to):
+        """Where a switch's words go if they turn out to name no open project
+        ("switch to dark mode"): never to a project when they were said to the
+        assistant (`request`)."""
+        from voice import commands
+
+        if request is not None and switch[0] == commands.OPEN_PROJECT:
+            return ASSISTANT
+        return going_to
 
     def _for_claudio(self, text):
         """What `text` asks the assistant alone, or None: what follows "Hey
@@ -532,8 +544,7 @@ class VoiceListener:
             self._called_at = time.monotonic()
             return _CALLED
         if (called_at is not None
-                and time.monotonic() - called_at < ANSWER_CALL_WITHIN_S
-                and commands.switch(text) is None):
+                and time.monotonic() - called_at < ANSWER_CALL_WITHIN_S):
             return text
         return None
 
@@ -909,14 +920,15 @@ class VoiceListener:
             self._idle()
             self._set_muted(True, "spoken")
             return
-        switch = commands.switch(text)
-        if switch is not None:
-            self._idle()
-            self._post(self._switch, *switch, text, going_to, True)
-            return
         request = self._for_claudio(text)
         if request is _CALLED:
             self._answer_call()
+            return
+        switch = commands.switch(text)
+        if switch is not None:
+            self._idle()
+            self._post(self._switch, *switch, text,
+                       self._if_no_project(switch, request, going_to), True)
             return
         if request is not None:
             self._to_assistant(request, locked=True)

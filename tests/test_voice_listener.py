@@ -334,6 +334,66 @@ def test_claudio_first_asks_the_assistant_and_leaves_the_project(listener):
     assert listener._talking_to == Window(321, 99)
 
 
+@pytest.mark.parametrize("said, heard", [
+    ("Hey, Claudio, stop", "Stop"),
+    ("Hey Claudio stop", "Stop"),
+    ("Hey Claudio, repeat that.", "Repeat that."),
+])
+def test_a_command_after_hey_claudio_is_the_assistants(listener, said, heard):
+    switched_on(listener)
+    listener._going_to = Window(321, 99)
+    listener._heard(said)
+    assert ("heard", heard) in listener.host.assistant.voice.events
+    assert listener.host.offered == []
+
+
+def test_hey_claudio_talk_to_switches_project(listener, monkeypatch):
+    switched_on(listener)
+    monkeypatch.setattr(voice_listener.peers, "find", lambda: [1234])
+    monkeypatch.setattr(voice_listener.peers, "windows",
+                        lambda pid: [{"hwnd": 99, "name": "Hydra"}])
+    listener._going_to = ASSISTANT
+    listener._heard("Hey Claudio, talk to Hydra.")
+    assert settle(lambda: listener._talking_to == Window(1234, 99))
+
+
+@pytest.mark.parametrize("locked", [False, True])
+def test_a_request_to_the_assistant_never_falls_back_to_a_project(
+        listener, monkeypatch, locked):
+    """"Switch to dark mode" is a prompt for the project it is said to, but
+    not once it starts with Hey Claudio."""
+    switched_on(listener)
+    posted = []
+    monkeypatch.setattr(listener, "_post",
+                        lambda _job, *args: posted.append(args))
+    going_to = Window(321, 99)
+    if locked:
+        listener._lock_heard("Hey Claudio, switch to dark mode.", going_to)
+    else:
+        listener._going_to = going_to
+        listener._heard("Hey Claudio, switch to dark mode.")
+    assert posted[-1][3] is ASSISTANT
+
+
+@pytest.mark.parametrize("said", ["Hey Claudio, stop listening.",
+                                  "Hey Claudio stop listening"])
+def test_hey_claudio_stop_listening_ends_the_lock(listener, said):
+    switched_on(listener)
+    ended = []
+    listener._service = SimpleNamespace(end_lock=lambda: ended.append(1),
+                                        close=lambda: None)
+    listener._lock_heard(said, Window(321, 99))
+    assert ended == [1]
+
+
+def test_with_the_assistant_off_a_command_after_hey_claudio_is_still_one():
+    """The window it goes to must not send it to Claude as a message."""
+    from voice import commands
+
+    assert commands.wants_stop("Hey Claudio, stop")
+    assert commands.read_back("Hey Claudio, repeat that.") == commands.REPEAT
+
+
 def test_hey_claudio_alone_answers_and_sends_the_next_sentence(listener):
     switched_on(listener)
     listener._talking_to = Window(321, 99)
@@ -410,11 +470,19 @@ def test_the_lock_started_from_another_app_talks_to_the_project(
     ("Claudio should start faster.", None),
     ("Hey Claude Code is slow today.", None),
     ("Tell Claudio, hello.", None),
+    ("Add a button that says Hey Claudio, stop.", None),
+    ("I said hey Claudio what time is it", None),
     ("Claudio.", None),
-    # Commands keep their meaning where the words were going.
-    ("Hey Claudio, repeat that.", None),
-    ("Hey Claudio, talk to Hydra.", None),
-    ("Hey Claudio, stop listening.", None),
+    # Whatever follows, the commands included.
+    ("Hey, Claudio, stop", "Stop"),
+    ("Hey Claudio, repeat that.", "Repeat that."),
+    ("Hey Claudio, talk to Hydra.", "Talk to Hydra."),
+    ("Hey Claudio, stop listening.", "Stop listening."),
+    # Said without a pause.
+    ("Hey Claudio stop", "Stop"),
+    ("Hey Claudio what time is it?", "What time is it?"),
+    ("Hey Claudio's settings dialog is slow.", None),
+    ("OK Claudio should start faster.", None),
 ])
 def test_claudio_is_an_address_only_on_its_own_at_the_start(said, wanted):
     from voice import commands
