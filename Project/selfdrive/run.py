@@ -1024,10 +1024,11 @@ class Run:
             f"window that may have changed. {again}, then decide.")
 
     def _target_moved_away(self):
-        """Refuse, out loud, if the target is no longer the window in front.
+        """Bring the target back if it is no longer the window in front, and
+        refuse, out loud, only if it will not come.
 
-        Injected input goes wherever focus is, so after an Alt+Tab or a
-        notification stealing the foreground the next keystroke would land in
+        Injected input goes wherever focus is, so after a notification or
+        another window takes the foreground the next keystroke would land in
         the wrong app. Checked here rather than in a channel so it applies to
         all of them, and before the announcement so nothing is put to the user
         that was never going to be sent.
@@ -1041,7 +1042,7 @@ class Run:
             # Unanswerable: the channel's own guard has the last word.
             applog.log(f"run: front check failed, not refusing: {exc!r}")
             return None
-        if self._back_from_notification():
+        if self._bring_target_back():
             return None
         try:
             other = self._channel.front_name()
@@ -1049,41 +1050,43 @@ class Run:
             applog.log(f"run: front window unnamed: {exc!r}")
             other = ""
         instead = f": {other} is" if other else ""
+        # Said to the user too, but asks nothing of them: any key of theirs
+        # pauses the run, so they cannot bring the window back for it.
         message = (
-            f"{self._channel.title_of(self.target)} is not in front any "
-            f"more{instead}, so I have not done that. Go back to it and I will "
-            f"carry on."
+            f"{self._channel.title_of(self.target)} is not in front"
+            f"{instead}, and I could not bring it back, so I have not done "
+            f"that."
         )
         self._safe_announce(message)
         return self._record("blocked", REFUSED, message)
 
-    def _back_from_notification(self):
-        """Bring the target back when a notification took the front.
+    def _bring_target_back(self):
+        """Bring the target back to the front, whatever took it, and say so.
 
-        A NOTIFICATION IS NOT THE USER LEAVING. A toast can take the
-        foreground with nobody touching anything, and refusing then ends an
-        unattended drive for no reason. A key or click of the user's own
-        pauses the run first, so a paused run is never pulled back.
+        THE USER DID NOT TAKE IT: a key or click of theirs pauses the run
+        first, so a paused run is never pulled back, and an unpaused one lost
+        the front to something nobody chose, such as a notification, a window
+        the app opened behind, or Claudio itself. Refusing then would end an
+        unattended drive for no reason.
         """
         if self.paused():
             return False
         try:
-            if not self._channel.notification_in_front():
-                return False
-            applog.log(f"run: a notification took the front "
-                      f"({self._channel.front_name()!r}), bringing the target "
-                      f"back")
+            notification = self._channel.notification_in_front()
+            applog.log(f"run: {self._channel.front_name()!r} took the front, "
+                      f"bringing the target back")
             self._channel.focus(self.target)
             if not self._channel.is_front(self.target):
                 return False
         except Exception as exc:
-            applog.log(f"run: could not come back from a notification: {exc!r}")
+            applog.log(f"run: could not bring the target back: {exc!r}")
             return False
+        title = self._channel.title_of(self.target)
         # Not interrupting: the screen reader may be reading the notification.
         try:
             self._narrator.announce(
-                f"A notification took the front. Back to "
-                f"{self._channel.title_of(self.target)}.")
+                f"A notification took the front. Back to {title}."
+                if notification else f"Back to {title}.")
         except Exception as exc:
             applog.log(f"run: not spoken: {exc!r}")
         return True

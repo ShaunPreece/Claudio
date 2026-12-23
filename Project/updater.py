@@ -617,6 +617,19 @@ def _path_install_method():
     return "other"
 
 
+# The `subscriptionType` of a claude.ai login on the free plan, which Claude
+# Code cannot use. A paid login reports its plan (a Team login reports
+# "team"); this one is unconfirmed, taken from `claude_free` among the account
+# types in Claude Code's own program, as no free login has been seen yet.
+FREE_PLAN = "free"
+
+
+def on_free_plan(status):
+    """Whether `auth_status` data is a login on the free plan."""
+    return (isinstance(status, dict) and status.get("loggedIn") is True
+            and status.get("subscriptionType") == FREE_PLAN)
+
+
 def auth_status():
     """The signed-in account from `claude auth status --json`:
         {"loggedIn": bool, "authMethod": str, "apiProvider": str,

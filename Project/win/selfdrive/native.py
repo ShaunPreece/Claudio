@@ -985,9 +985,17 @@ class NativeChannel(DesktopChannel):
                 f"{apps.WINDOW_WAIT} seconds"
             )
         _log(f"launch: new window {hwnd} {win32gui.GetWindowText(hwnd)!r}")
+        opened = self._target_of(hwnd)
+        # The app is started by the shell, not by the window in front, so
+        # Windows can open it behind, where it hears none of the steps that
+        # follow. Brought forward here, as the drive's next steps act on it.
+        try:
+            self.focus(opened)
+        except ChannelError as exc:
+            _log(f"launch: not brought forward: {exc}")
         return ActionResult(
             True, MOVED, f"opened {win32gui.GetWindowText(hwnd)}",
-            opened=self._target_of(hwnd)
+            opened=opened
         )
 
     def launch_url(self, url):

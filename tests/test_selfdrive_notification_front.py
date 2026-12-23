@@ -1,5 +1,6 @@
-"""A notification that takes the front is not the user leaving: the run brings
-the target back and carries on, unless the user has paused it."""
+"""Whatever takes the front from the target, a notification or any other
+window, the user did not move it: the run brings the target back and carries
+on, unless the user has paused it."""
 
 from helpers import bare_run
 
@@ -42,22 +43,25 @@ def _run(channel, paused=False):
 def test_a_notification_in_front_is_put_behind_the_target():
     channel = FakeChannel(notification=True)
     run = _run(channel)
-    assert run._back_from_notification()
+    assert run._bring_target_back()
     assert channel.focused == 1
     assert run._narrator.said == [
         "A notification took the front. Back to Hydra."]
 
 
-def test_another_window_in_front_is_left_alone():
+def test_any_other_window_in_front_is_put_behind_the_target():
+    """Such as an app the drive started, opening behind Claudio."""
     channel = FakeChannel(notification=False)
-    assert not _run(channel)._back_from_notification()
-    assert channel.focused == 0
+    run = _run(channel)
+    assert run._bring_target_back()
+    assert channel.focused == 1
+    assert run._narrator.said == ["Back to Hydra."]
 
 
 def test_a_paused_run_is_never_pulled_back():
     # The user's own key paused it: they may be reading the notification.
     channel = FakeChannel(notification=True)
-    assert not _run(channel, paused=True)._back_from_notification()
+    assert not _run(channel, paused=True)._bring_target_back()
     assert channel.focused == 0
 
 
@@ -94,13 +98,15 @@ def test_a_front_check_that_fails_lets_the_step_through_and_is_logged(
     assert lines == ["run: front check failed, not refusing: OSError('no answer')"]
 
 
-def test_an_unnamed_front_window_still_refuses_and_is_logged(monkeypatch):
+def test_a_target_that_will_not_come_back_refuses_and_is_logged(monkeypatch):
+    """The refusal asks nothing of the user, whose keys would only pause
+    the run."""
     lines = _logged(monkeypatch)
     run = _run(UnansweringChannel(set()))
     refused = run._target_moved_away()
     assert refused is not None
     assert refused["outcome"] == "refused"
     assert run._narrator.said == [
-        "Hydra is not in front any more, so I have not done that. "
-        "Go back to it and I will carry on."]
+        "Hydra is not in front, and I could not bring it back, so I have "
+        "not done that."]
     assert "run: front window unnamed: OSError('no answer')" in lines
