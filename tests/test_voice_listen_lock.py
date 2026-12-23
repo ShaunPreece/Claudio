@@ -76,7 +76,8 @@ class FakeMic:
     during_start = None
 
     def __init__(self, _utterances, on_started, on_heard, on_lost,
-                 on_moved=None):
+                 on_moved=None, on_ended=None):
+        self.on_ended = on_ended
         self.on_started, self.on_heard, self.on_lost = (on_started, on_heard,
                                                         on_lost)
         self.on_moved = on_moved
@@ -190,6 +191,17 @@ def test_an_utterance_with_no_words_is_reported_as_nothing(quiet_lock):
     lock._mic.on_heard(np.zeros(4))
     assert settle(lambda: handler.events)
     assert handler.events == [("nothing", "silence")]
+    lock.end(listen_lock.KEY)
+
+
+def test_speech_that_leaves_nothing_ends_without_a_sound(quiet_lock):
+    lock, handler = quiet_lock()
+    assert settle(lambda: "voice_lock_on" in handler.cues)
+    lock._mic.on_started()
+    lock._mic.on_ended()
+    assert handler.quiet == 1
+    assert handler.events == [("speech",)]
+    assert handler.cues == ["voice_lock_on"]
     lock.end(listen_lock.KEY)
 
 

@@ -9,21 +9,32 @@ you."
 
 `STARTED` is reported as soon as speech is confirmed, which is when Claudio
 stops talking. `HEARD` carries the whole utterance once the user has been
-quiet for `quiet_after_s`.
+quiet for `quiet_after_s`: by the level, or by Silero where other sounds keep
+the level up (`endpoint.LastVoice`).
 
 Pure: fed blocks of samples, returns events. Run it on a thread of its own,
-never PortAudio's callback, since confirming calls Silero.
+never PortAudio's callback, since it calls Silero.
 """
 
 from collections import deque
 
 import numpy as np
 
-from .endpoint import FRAME_S, SPEECH_ONSET_S, TAIL_S, Frames, Room
+from .endpoint import (
+    FRAME_S,
+    SPEECH_ONSET_S,
+    TAIL_S,
+    Frames,
+    LastVoice,
+    Room,
+)
 
 
 STARTED = "started"
 HEARD = "heard"
+# The speech ended with nothing more to hand over: the user stopped as a part
+# was cut off at `MAX_UTTERANCE_S`, so what followed it holds no voice.
+ENDED = "ended"
 
 # Kept from before speech is noticed, so the first syllable is not clipped:
 # the level only notices speech once the onset frames have been heard.
@@ -78,9 +89,11 @@ class _Audio:
 
 
 class Utterances:
-    def __init__(self, sample_rate, quiet_after_s, is_speech=None):
+    def __init__(self, sample_rate, quiet_after_s, is_speech=None,
+                 voice_end=None):
         """`is_speech(audio)`: True if the samples hold a voice. None takes
-        every proposal as speech."""
+        every proposal as speech. `voice_end`: see `LastVoice`; None goes by
+        the level alone."""
         self._frames = Frames(sample_rate)
         self._room = Room()
         self._quiet = int(quiet_after_s * sample_rate)
@@ -90,6 +103,8 @@ class Utterances:
         self._tail = int(TAIL_S * sample_rate)
         self._onset_frames = round(SPEECH_ONSET_S / FRAME_S)
         self._is_speech = is_speech or (lambda _audio: True)
+        self._voice = (LastVoice(sample_rate, quiet_after_s, voice_end)
+                       if voice_end else None)
         self._audio = _Audio()
         # Positions are sample indexes into `_audio`.
         self._measured = 0
@@ -99,6 +114,8 @@ class Utterances:
         self._state = _WAITING
         self._proposed_at = 0
         self._last_speech = 0
+        # The utterance follows on from a part cut off at the length limit.
+        self._continued = False
 
     @property
     def speaking(self):
@@ -107,9 +124,12 @@ class Utterances:
 
     def feed(self, block):
         """Measure a block of mono samples. Returns a list of events:
-        (STARTED, None) and (HEARD, the utterance's samples)."""
+        (STARTED, None), (HEARD, the utterance's samples) and
+        (ENDED, None)."""
         events = []
         self._audio.append(block)
+        if self._voice is not None:
+            self._voice.feed(block)
         for rms in self._frames.levels(block):
             self._measured += self._frames.size
             speech = self._room.is_speech(rms)
@@ -117,6 +137,9 @@ class Utterances:
             event = self._step(speech)
             if event is not None:
                 events.append(event)
+        if (self._state == _SPEAKING and self._voice is not None
+                and self._voice.gone()):
+            events.append(self._finish(self._measured - self._voice.since))
         if self._state == _WAITING:
             self._drop_before(self._measured - self._pre_roll)
         return events
@@ -135,6 +158,8 @@ class Utterances:
                 return None
             if self._is_speech(self._audio.upto(self._measured)):
                 self._state = _SPEAKING
+                if self._voice is not None:
+                    self._voice.heard_now()
                 return STARTED, None
             self._wait_again(self._measured)
             return None
@@ -143,22 +168,29 @@ class Utterances:
             # would repeat the end of this one.
             utterance = self._audio.upto(self._measured).copy()
             self._drop_before(self._measured)
+            self._continued = True
             return HEARD, utterance
         if self._measured - self._last_speech >= self._quiet:
-            end = min(self._last_speech + self._tail, self._measured)
-            utterance = self._audio.upto(end).copy()
-            self._wait_again(self._measured)
-            return HEARD, utterance
+            return self._finish(self._last_speech)
         return None
+
+    def _finish(self, last_speech):
+        """End the utterance, whose speech stopped at `last_speech`. Before 0
+        when that was in a part already handed over."""
+        end = min(max(last_speech + self._tail, 0), self._measured)
+        utterance = self._audio.upto(end).copy()
+        continued = self._continued
+        self._wait_again(self._measured)
+        if continued and not (len(utterance) and self._is_speech(utterance)):
+            return ENDED, None
+        return HEARD, utterance
 
     def flush(self):
         """The utterance being heard, ended before the quiet spell that would
         have ended it, or None if none was. Not while `feed` may run."""
         if self._state != _SPEAKING:
             return None
-        end = min(self._last_speech + self._tail, self._measured)
-        utterance = self._audio.upto(end).copy()
-        self._wait_again(self._measured)
+        _event, utterance = self._finish(self._last_speech)
         return utterance
 
     def recent(self):
@@ -172,6 +204,7 @@ class Utterances:
 
     def _wait_again(self, at):
         self._state = _WAITING
+        self._continued = False
         self._recent.clear()
         self._drop_before(at - self._pre_roll)
 

@@ -50,8 +50,11 @@ class Recorder:
         self._chunks = []
         self._frames = 0
         self._lock = threading.Lock()
-        self._endpoint = None
         self._on_end = None
+        # Blocks on their way to the `EndOfSpeech`, and the thread that feeds
+        # it. None for a recording that has none.
+        self._blocks = None
+        self._listener = None
 
     @property
     def recording(self):
@@ -62,19 +65,32 @@ class Recorder:
         recording ends itself. The caller still calls `stop`."""
         self._chunks = []
         self._frames = 0
-        self._endpoint = endpoint
         self._on_end = on_end
+        self._blocks = self._listener = None
+        if endpoint is not None and endpoint.enabled:
+            self._blocks = queue.Queue()
         self._stream = _open_input(self._on_audio)
+        if self._blocks is not None:
+            self._listener = threading.Thread(
+                target=self._listen, args=(self._blocks, endpoint),
+                name="voice-end-of-speech", daemon=True)
+            self._listener.start()
 
     def stop(self):
         """Close the microphone and return the recording as float32 mono at
-        SAMPLE_RATE, which is exactly what Whisper takes."""
+        SAMPLE_RATE, which is exactly what Whisper takes. The `EndOfSpeech`
+        is fed no more, so it can be read."""
         stream, self._stream = self._stream, None
         if stream is not None:
             stream.close()
         with self._lock:
             chunks, self._chunks = self._chunks, []
             self._on_end = None
+        listener, self._listener = self._listener, None
+        blocks, self._blocks = self._blocks, None
+        if listener is not None and blocks is not None:
+            blocks.put(None)
+            listener.join(timeout=2)
         if not chunks:
             return np.zeros(0, dtype=np.float32)
         return np.concatenate(chunks)[:, 0]
@@ -90,15 +106,29 @@ class Recorder:
             block = indata.copy()
             self._chunks.append(block)
             self._frames += frames
-            reason = None
-            if self._frames >= MAX_SECONDS * SAMPLE_RATE:
-                reason = TIME_LIMIT
-            elif self._endpoint is not None:
-                reason = self._endpoint.feed(block[:, 0])
-            if reason and self._on_end is not None:
-                on_end, self._on_end = self._on_end, None
-                threading.Thread(target=on_end, args=(reason,),
-                                 name="voice-end", daemon=True).start()
+            at_limit = self._frames >= MAX_SECONDS * SAMPLE_RATE
+            blocks = self._blocks
+        if at_limit:
+            self._end(TIME_LIMIT)
+        elif blocks is not None:
+            blocks.put(block[:, 0])
+
+    def _listen(self, blocks, endpoint):
+        """Feed `endpoint` until it hears the end or the recording stops."""
+        while (block := blocks.get()) is not None and self._on_end is not None:
+            reason = endpoint.feed(block)
+            if reason:
+                self._end(reason)
+                return
+
+    def _end(self, reason):
+        """Report the ending, once. On a thread of its own, as the caller's
+        `stop` waits for the stream and for `_listen`."""
+        with self._lock:
+            on_end, self._on_end = self._on_end, None
+        if on_end is not None:
+            threading.Thread(target=on_end, args=(reason,),
+                             name="voice-end", daemon=True).start()
 
 
 class OpenMic:
@@ -106,8 +136,9 @@ class OpenMic:
     for as long as the lock is on, cut into utterances (`Utterances`) on a
     thread of its own.
 
-    `on_started()` as speech is confirmed and `on_heard(samples)` as each
-    utterance ends, both on that thread. `on_lost(message)` once, if the
+    `on_started()` as speech is confirmed, `on_heard(samples)` as each
+    utterance ends and `on_ended()` for speech that ended with nothing more to
+    hand over (`utterances.ENDED`), all on that thread. `on_lost(message)` once, if the
     device stops delivering sound (unplugged, or taken by another app in
     exclusive mode) and no other default has taken its place.
     `on_moved(name)` when the stream has moved to a new default microphone
@@ -121,12 +152,13 @@ class OpenMic:
     DEVICE_CHECK_S = 1.0
 
     def __init__(self, utterances, on_started, on_heard, on_lost,
-                 on_moved=None):
+                 on_moved=None, on_ended=None):
         self._utterances = utterances
         self._on_started = on_started
         self._on_heard = on_heard
         self._on_lost = on_lost
         self._on_moved = on_moved
+        self._on_ended = on_ended
         self._blocks = None
         self._stream = None
         self._thread = None
@@ -208,8 +240,10 @@ class OpenMic:
                         return
                     if event == cut.STARTED:
                         self._on_started()
-                    else:
+                    elif event == cut.HEARD:
                         self._on_heard(samples)
+                    elif self._on_ended is not None:
+                        self._on_ended()
             except Exception:
                 # One bad block costs that block, not the lock.
                 log("open microphone: " + traceback.format_exc(), name="voice")

@@ -14,6 +14,12 @@ Renamed to its version when that version is built.
   Anthropic's own installer, and offers the update when there is one. It used
   to say Claude Code updates itself, even when those updates had stopped and
   it was weeks behind.
+- Fixed: voice input and the listen lock now notice that you have stopped
+  talking when your microphone picks up small noises, such as breathing,
+  clicks or a cable rubbing. Each noise used to start the wait again, so
+  Claudio could go on listening.
+- Fixed: after a message a minute long, the listen lock no longer plays the
+  nothing heard sound for the quiet that follows it.
 - Fixed: Default in the Model menu now always means the same model. If your
   Claude Code settings name a model, Default uses it and says so. Before, it
   named your account's default, and switched to that during a conversation,

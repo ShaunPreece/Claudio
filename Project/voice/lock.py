@@ -66,9 +66,11 @@ class ListenLock:
         self._cue = cue
         self._handler = handler
         self._idle_s = idle_s
-        self._cut = Utterances(rec.SAMPLE_RATE, quiet_after_s, self._is_speech)
+        self._cut = Utterances(rec.SAMPLE_RATE, quiet_after_s, self._is_speech,
+                               self._voice_end)
         self._mic = OpenMic(
             self._cut, on_started=self._speech, on_heard=self._utterance,
+            on_ended=handler.lock_quiet,
             on_lost=lambda message: self.end(LOST, message),
             on_moved=self._moved)
         self._said = queue.Queue()
@@ -202,6 +204,14 @@ class ListenLock:
             peak = float(np.abs(audio).max()) if len(audio) else 0.0
             log(f"not speech: {seconds:.2f}s, peak {peak:.4f}", name="voice")
         return speech > 0
+
+    @staticmethod
+    def _voice_end(audio):
+        end = vad.voice_end(audio)
+        if end is None:
+            log(f"listen lock: {len(audio) / rec.SAMPLE_RATE:.1f}s of sound "
+                "with no voice in it", name="voice")
+        return end
 
     def _speech(self):
         self._last_heard = time.monotonic()

@@ -4,6 +4,7 @@ and closing, and hearing the user stop. No microphone, model or keyboard
 needed."""
 
 import sys
+from types import SimpleNamespace
 
 import numpy as np
 import pytest
@@ -596,6 +597,71 @@ def test_never_leaves_it_to_the_key():
     assert _feed(endpoint, np.concatenate((_tone(1, 0.05), _room(20)))) is None
 
 
+def _knocks(seconds, every=1.0):
+    """A quiet room with a 30 ms knock in it, over and over."""
+    audio = _room(seconds)
+    for at in np.arange(every, seconds, every):
+        start = int(at * RATE)
+        audio[start:start + 480] += _tone(0.03, 0.02)
+    return audio
+
+
+def _voice_ending_at(second):
+    """A `voice_end` for audio whose one voice ends at `second`, and the
+    endpoint's `feed` wrapped to know how much it has been given."""
+    from voice.endpoint import EndOfSpeech
+    fed = [0]
+
+    def voice_end(audio):
+        end = int(second * RATE) - (fed[0] - len(audio))
+        return min(end, len(audio)) if end > 0 else None
+
+    endpoint = EndOfSpeech(RATE, 5, 3, voice_end)
+    feed = endpoint.feed
+
+    def counting(block):
+        fed[0] += len(block)
+        return feed(block)
+
+    endpoint.feed = counting
+    return endpoint
+
+
+def test_noise_after_speech_does_not_keep_the_recording_open():
+    from voice.endpoint import QUIET, TAIL_S
+    audio = np.concatenate((_room(0.5), _tone(4, 0.05), _knocks(20)))
+    # The level alone hears each knock as more speech.
+    assert _feed(_endpoint(), audio) is None
+    endpoint = _voice_ending_at(4.5)
+    ended = _feed(endpoint, audio)
+    assert endpoint.ended == QUIET
+    assert ended is not None and 7.4 <= ended <= 8.0
+    assert abs(len(endpoint.trimmed(audio)) / RATE - 4.5 - TAIL_S) < 0.1
+
+
+def test_talking_on_through_noise_is_never_cut_off():
+    # Words with gaps between them: a steady tone would become the room.
+    words = [part for _ in range(60) for part in (_tone(0.35, 0.05), _room(0.15))]
+    assert _feed(_voice_ending_at(100), np.concatenate(words)) is None
+
+
+def test_a_recording_with_no_voice_found_is_left_to_the_level():
+    # Silero may be missing a whisper.
+    from voice.endpoint import EndOfSpeech
+    audio = np.concatenate((_room(0.5), _tone(1, 0.05), _knocks(20)))
+    assert _feed(EndOfSpeech(RATE, 5, 3, lambda _audio: None), audio) is None
+
+
+def test_a_silero_that_fails_leaves_the_recording_to_the_level(monkeypatch):
+    from voice import service as service_module
+
+    def broken(_audio):
+        raise RuntimeError("no model")
+
+    monkeypatch.setattr(service_module.vad, "voice_end", broken)
+    assert service_module._voice_end(np.zeros(100)) == 100
+
+
 def test_the_quiet_spell_is_trimmed_off():
     from voice.endpoint import TAIL_S
     endpoint = _endpoint()
@@ -605,18 +671,34 @@ def test_the_quiet_spell_is_trimmed_off():
     assert 2.5 + TAIL_S - 0.1 <= kept <= 2.5 + TAIL_S + 0.1
 
 
-def test_the_recorder_reports_an_ending_once(monkeypatch):
+def test_the_recorder_reports_an_ending_once_and_stops_from_it(monkeypatch):
     from voice import recorder as recorder_module
-    monkeypatch.setattr(recorder_module.threading, "Thread", _InlineThread)
+    monkeypatch.setattr(recorder_module, "_open_input",
+                        lambda _callback: SimpleNamespace(close=lambda: None))
     ends = []
     recorder = recorder_module.Recorder()
-    recorder._on_end = ends.append
-    recorder._endpoint = _endpoint()
+    # The ending is what closes the microphone, so `stop` must not wait on
+    # the thread it is called from.
+    recorder.start(_endpoint(),
+                   lambda reason: ends.append((reason, len(recorder.stop()))))
     audio = np.concatenate((_room(0.5), _tone(1, 0.05), _room(5)))
     for start in range(0, len(audio), 1024):
         block = audio[start:start + 1024].reshape(-1, 1)
         recorder._on_audio(block, len(block), None, None)
-    assert ends == ["quiet after speech"]
+    assert settle(lambda: ends)
+    assert ends == [("quiet after speech", len(audio))]
+    assert not recorder.recording
+
+
+def test_stopping_the_recorder_feeds_its_endpoint_no_more(monkeypatch):
+    from voice import recorder as recorder_module
+    monkeypatch.setattr(recorder_module, "_open_input",
+                        lambda _callback: SimpleNamespace(close=lambda: None))
+    recorder = recorder_module.Recorder()
+    recorder.start(_endpoint(), lambda _reason: None)
+    listener = recorder._listener
+    recorder.stop()
+    assert not listener.is_alive()
 
 
 def test_the_recorder_ends_at_its_time_limit(monkeypatch):

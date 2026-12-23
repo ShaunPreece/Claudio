@@ -1,13 +1,18 @@
-"""Hearing that the user has stopped talking, from the microphone's level.
+"""Hearing that the user has stopped talking.
 
 The level is measured in short frames and compared with the room's own
 background level, which is followed as the recording goes: it falls at once to
 the quietest frame heard and creeps up slowly, so a fan or hum that is there
 throughout is treated as the room rather than as endless speech.
 
-Fed from PortAudio's callback thread, so `feed` does only arithmetic on the
-block it is given.
+The level cannot tell a voice from any other sound, and one 30 ms knock,
+breath or cable rub starts its quiet spell again: a headset that makes one
+every second or two would never let the user finish. `LastVoice` covers that
+by asking Silero VAD, which is too slow for PortAudio's callback thread, so
+feed these from a thread of their own.
 """
+
+from collections import deque
 
 import numpy as np
 
@@ -43,6 +48,11 @@ SPEECH_ONSET_S = 0.09
 # Kept after the last speech when the recording is trimmed, so a soft last
 # syllable is not clipped.
 TAIL_S = 0.5
+
+# How far past the quiet spell `LastVoice` waits before judging it. Somebody who
+# starts again just before the spell is up has by then said enough for Silero
+# to know it for a voice.
+VOICE_MARGIN_S = 0.3
 
 QUIET = "quiet after speech"
 NOTHING_SAID = "nothing said"
@@ -84,16 +94,66 @@ class Room:
         return rms >= max(self.level * SPEECH_RATIO, MIN_SPEECH_RMS)
 
 
+class LastVoice:
+    """How long it is since a voice was heard, whatever other sound there has
+    been. Silero is asked at most once in each quiet spell's length."""
+
+    def __init__(self, sample_rate, quiet_after_s, voice_end):
+        """`voice_end(audio)`: the sample index at which the last speech in
+        `audio` ends, or None if it holds none."""
+        self._quiet = int(quiet_after_s * sample_rate)
+        self._judge_at = self._quiet + int(VOICE_MARGIN_S * sample_rate)
+        self._voice_end = voice_end
+        self._blocks = deque()     # the last `_judge_at` samples or a little more
+        self._held = 0
+        self._found = False
+        # Samples since a voice was last known to be there.
+        self.since = 0
+
+    def feed(self, block):
+        self._blocks.append(block)
+        self._held += len(block)
+        self.since += len(block)
+        while self._held - len(self._blocks[0]) >= self._judge_at:
+            self._held -= len(self._blocks.popleft())
+
+    def heard_now(self):
+        """A voice has been confirmed by other means."""
+        self._found = True
+        self.since = 0
+
+    def gone(self):
+        """True once a voice has been heard and then none for the quiet spell.
+        Never true of a recording Silero has found no voice in at all: it may
+        be missing a whisper, so that is left to the level."""
+        if self.since < self._judge_at:
+            return False
+        audio = np.concatenate(self._blocks)
+        end = self._voice_end(audio)
+        if end is None:
+            if self._found:
+                return True
+            self.since = 0
+            return False
+        self._found = True
+        self.since = len(audio) - end
+        return self.since >= self._quiet
+
+
 class EndOfSpeech:
-    def __init__(self, sample_rate, wait_for_speech_s, quiet_after_s):
+    def __init__(self, sample_rate, wait_for_speech_s, quiet_after_s,
+                 voice_end=None):
         """`wait_for_speech_s`: how long to wait for speech to begin.
         `quiet_after_s`: how long a quiet spell after speech ends it. Either
-        0 never ends the recording that way."""
+        0 never ends the recording that way. `voice_end`: see `LastVoice`;
+        None goes by the level alone."""
         self._rate = sample_rate
         self._frames = Frames(sample_rate)
         self._room = Room()
         self._wait = int(wait_for_speech_s * sample_rate)
         self._quiet = int(quiet_after_s * sample_rate)
+        self._voice = (LastVoice(sample_rate, quiet_after_s, voice_end)
+                       if voice_end and quiet_after_s else None)
         self._cue = int(CUE_S * sample_rate)
         self._onset = int(SPEECH_ONSET_S * sample_rate)
         self._seen = 0             # samples measured so far
@@ -124,7 +184,12 @@ class EndOfSpeech:
             self._measure(rms)
             if self.ended:
                 return self.ended
-        return None
+        if self._voice is not None:
+            self._voice.feed(block)
+            if self._speech >= self._onset and self._voice.gone():
+                self._last_speech = max(self._seen - self._voice.since, 0)
+                self.ended = QUIET
+        return self.ended
 
     def _measure(self, rms):
         self._seen += self._frames.size

@@ -21,6 +21,18 @@ _lock = threading.Lock()
 
 def speech_s(audio, sample_rate=16000):
     """Seconds of speech Silero finds in `audio`, float32 mono."""
+    return sum(s["end"] - s["start"]
+               for s in _stretches(audio, sample_rate)) / sample_rate
+
+
+def voice_end(audio, sample_rate=16000):
+    """The sample index at which the last speech in `audio` ends, or None if
+    Silero finds none."""
+    stretches = _stretches(audio, sample_rate)
+    return stretches[-1]["end"] if stretches else None
+
+
+def _stretches(audio, sample_rate):
     from faster_whisper.vad import VadOptions, get_speech_timestamps
 
     options = VadOptions(threshold=THRESHOLD,
@@ -29,5 +41,4 @@ def speech_s(audio, sample_rate=16000):
     # One model per process (`get_vad_model` caches it), and an ONNX session
     # is not documented as safe to run from two threads at once.
     with _lock:
-        stamps = get_speech_timestamps(audio, options, sample_rate)
-    return sum(s["end"] - s["start"] for s in stamps) / sample_rate
+        return get_speech_timestamps(audio, options, sample_rate)

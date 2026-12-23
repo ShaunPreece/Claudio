@@ -1,6 +1,7 @@
 """The listen lock's open microphone: speech found in a stream, confirmed, and
 cut into utterances. Synthetic sound, no microphone."""
 
+import queue
 import sys
 import threading
 from types import SimpleNamespace
@@ -10,7 +11,7 @@ import pytest
 
 from helpers import settle
 from voice import utterances as cut
-from voice.utterances import HEARD, PRE_ROLL_S, STARTED, Utterances
+from voice.utterances import ENDED, HEARD, PRE_ROLL_S, STARTED, Utterances
 
 
 RATE = 16000
@@ -117,6 +118,63 @@ def test_somebody_who_never_stops_is_cut_off_at_the_limit(monkeypatch):
     assert sum(heard) < 7 + PRE_ROLL_S + 0.6
 
 
+def loud(audio):
+    """Stands in for Silero: the end of the last sound as loud as `voice`,
+    or None."""
+    over = np.flatnonzero(np.abs(audio) > 0.08)
+    return int(over[-1]) + 1 if len(over) else None
+
+
+def knocks(seconds):
+    """A quiet room with a 30 ms knock, quieter than a voice, every second."""
+    audio = room(seconds)
+    for at in range(int(seconds)):
+        start = int((at + 0.5) * RATE)
+        audio[start:start + 480] += _noise(0.03, 0.01)
+    return audio
+
+
+def test_noise_after_speech_does_not_keep_the_utterance_open():
+    audio = np.concatenate([room(1), voice(2), knocks(10)])
+    # The level alone hears each knock as more speech.
+    assert [e for e, _s in run(audio, quiet_after_s=3)] == [STARTED]
+    cutter = Utterances(RATE, 3, voice_end=loud)
+    heard = {}
+    for start in range(0, len(audio), BLOCK):
+        for event, samples in cutter.feed(audio[start:start + BLOCK]):
+            heard[event] = (start / RATE, samples)
+    at, samples = heard[HEARD]
+    # Three seconds after the voice, and without the noise that followed it.
+    assert 5.9 < at < 6.5
+    assert 2.3 < len(samples) / RATE < 3.2
+
+
+def test_a_voice_back_just_before_the_quiet_spell_is_up_carries_on():
+    audio = np.concatenate([room(1), voice(1), knocks(2.9), voice(1),
+                            knocks(2)])
+    cutter = Utterances(RATE, 3, voice_end=loud)
+    events = [event for start in range(0, len(audio), BLOCK)
+              for event, _s in cutter.feed(audio[start:start + BLOCK])]
+    assert events == [STARTED]
+
+
+def test_stopping_at_the_length_limit_leaves_nothing_to_recognise(monkeypatch):
+    monkeypatch.setattr(cut, "MAX_UTTERANCE_S", 3)
+
+    def is_speech(audio):
+        return loud(audio) is not None
+
+    # The voice stops just before the limit, so only quiet follows the part
+    # that was cut off.
+    events = run(np.concatenate([room(1), voice(2.2), room(3)]),
+                 is_speech=is_speech)
+    assert [e for e, _s in events] == [STARTED, HEARD, ENDED]
+    # One that stops after it is still heard to the end.
+    events = run(np.concatenate([room(1), voice(3.5), room(3)]),
+                 is_speech=is_speech)
+    assert [e for e, _s in events] == [STARTED, HEARD, HEARD]
+
+
 # ---- the stream -----------------------------------------------------------
 
 class FakeCutter:
@@ -133,7 +191,6 @@ def open_mic(cutter, **callbacks):
     mic = OpenMic(cutter, callbacks.get("started", lambda: None),
                   callbacks.get("heard", lambda _s: None),
                   callbacks.get("lost", lambda _m: None))
-    import queue
     mic._blocks = queue.Queue()
     mic._thread = threading.Thread(target=mic._run, daemon=True)
     mic._thread.start()
@@ -153,6 +210,21 @@ def test_events_reach_their_callbacks_off_the_audio_thread():
     assert got[1] == ("heard", 3)
     assert got[0][0] == "started"
     assert got[0][1] != threading.current_thread().name
+
+
+def test_speech_that_leaves_nothing_is_only_reported_ended():
+    from voice.recorder import OpenMic
+
+    got = []
+    mic = OpenMic(FakeCutter([(ENDED, None)]), lambda: None, got.append,
+                  lambda _m: None, on_ended=lambda: got.append("ended"))
+    mic._blocks = queue.Queue()
+    mic._thread = threading.Thread(target=mic._run, daemon=True)
+    mic._thread.start()
+    mic._on_audio(np.zeros((BLOCK, 1), dtype=np.float32), BLOCK, None, None)
+    assert settle(lambda: got)
+    mic.stop()
+    assert got == ["ended"]
 
 
 def test_a_microphone_that_goes_silent_is_reported_lost(monkeypatch):

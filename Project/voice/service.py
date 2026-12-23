@@ -26,7 +26,7 @@ import time
 import sounds
 from applog import log
 
-from . import keys, models, voice_log
+from . import keys, models, vad, voice_log
 from . import lock as listen_lock
 from . import recognizer as rec
 from .endpoint import NOTHING_SAID, QUIET, EndOfSpeech
@@ -42,6 +42,21 @@ MIN_SPEECH_S = 0.4
 # among them.
 HOTWORDS = ("Claudio, Claude, VoiceOver" if sys.platform == "darwin"
             else "Claudio, Claude, NVDA")
+
+
+def _voice_end(audio):
+    """`vad.voice_end` for a recording, which goes on without it: should
+    Silero fail, the user is taken to be still talking, and the level alone
+    ends the recording."""
+    try:
+        end = vad.voice_end(audio)
+    except Exception as exc:  # noqa: BLE001 - the docstring says why
+        log(f"Silero could not judge a recording: {exc!r}", name="voice")
+        return len(audio)
+    if end is None:
+        log(f"recording: {len(audio) / rec.SAMPLE_RATE:.1f}s of sound with no "
+            "voice in it", name="voice")
+    return end
 
 
 class VoiceService:
@@ -202,7 +217,8 @@ class VoiceService:
             self._generation += 1
             generation = self._generation
             self._endpoint = EndOfSpeech(
-                rec.SAMPLE_RATE, self._wait_for_speech_s, self._quiet_after_s)
+                rec.SAMPLE_RATE, self._wait_for_speech_s, self._quiet_after_s,
+                _voice_end)
             try:
                 self._recorder.start(
                     self._endpoint,
