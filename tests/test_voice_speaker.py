@@ -145,6 +145,7 @@ class FakeReader:
     def __init__(self, name="NVDA", blocks=True):
         self.name = name
         self.blocks_until_spoken = blocks
+        self.cut_off = False
         self.spoken = []
         self.silenced = 0
 
@@ -340,14 +341,18 @@ def test_a_natural_voice_not_on_disk_is_never_fetched_by_the_speaker(
         speaker.close()
 
 
-def test_a_line_the_user_cuts_off_drops_the_rest_of_the_answer(monkeypatch):
-    """NVDA's blocking line answers with an error when Control stops it."""
+@pytest.mark.parametrize("answers_with_an_error", [True, False])
+def test_a_line_the_user_cuts_off_drops_the_rest_of_the_answer(
+        monkeypatch, answers_with_an_error):
+    """NVDA's blocking line answers with an error for a cut, or, with some
+    synthesisers, as if it had been spoken."""
     from voice import screen_reader
 
     class CutOff(FakeReader):
         def speak(self, text, interrupt=False, poll=None):
             super().speak(text, interrupt, poll)
-            return text != "One."
+            self.cut_off = text == "One."
+            return not (self.cut_off and answers_with_an_error)
 
     reader = CutOff()
     monkeypatch.setattr(screen_reader, "_reader", lambda: reader)

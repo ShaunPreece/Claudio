@@ -5,11 +5,13 @@ lines.
 
 A channel has `name`, `available()`, `speak(text, interrupt=False,
 poll=None)`, `silence()` and `close()` (see `win.selfdrive.speech.Channel`),
-plus three answers:
+plus four answers:
   - `blocks_until_spoken`: `speak` returns only once the words are said.
   - `stops_by_poll`: `speak` is cut short by its `poll`, on the thread that
     is speaking. `silence()` from another thread is for the rest.
   - `takes_volume`: `speak` takes `volume`, a share of the normal level.
+  - `cut_off`: the user stopped the last line before its end. Asked only of
+    `reader()`'s channel, when it is one that blocks.
 
 The platform supplies:
   - `speech_thread()`: a context manager that readies the thread it is

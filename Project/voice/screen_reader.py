@@ -236,10 +236,9 @@ class ReaderChannel:
             self._until = (max(self._until, time.monotonic())
                            + reading_time(text))
             return True
-        # NVDA answers its blocking line with an error when it was cut off,
-        # by the user's Control or by `silence`: the speaker tells the two
-        # apart.
-        return bool(spoken)
+        # Cut off by the user's key or by `silence`: the speaker tells the
+        # two apart.
+        return bool(spoken) and not reader.cut_off
 
     def silence(self):
         reader = self._current

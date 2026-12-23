@@ -21,7 +21,9 @@ narrator estimates the rest.
 """
 
 import ctypes
+import ctypes.wintypes
 import os
+import re
 import sys
 import threading
 
@@ -47,6 +49,10 @@ class Channel:
     stops_by_poll = False
     # True if speak() takes a `volume`, a share of the normal level.
     takes_volume = False
+    # True after a speak() whose line the user cut off, where the channel can
+    # tell. Apart from speak()'s own answer, because a drive treats a line
+    # that was not spoken as a failed channel.
+    cut_off = False
 
     def available(self):
         return False
@@ -63,6 +69,46 @@ class Channel:
         pass
 
 
+# The space before the last word with anything in it to pronounce.
+_LAST_WORD = re.compile(r"\s(?=\S*\w\S*\W*$)")
+
+# Where the line on each thread has got to: `reached` is a `_moment` once its
+# mark is spoken. By thread, because NVDA's client takes one callback for the
+# whole process and calls it on the thread that is waiting in `speakSsml`.
+_line = threading.local()
+
+
+@ctypes.WINFUNCTYPE(ctypes.c_ulong, ctypes.c_wchar_p)
+def _mark_reached(_name):
+    _line.reached = _moment()
+    return 0
+
+
+def _moment():
+    """Now, as the tick count and the pointer's place, for `_key_since`."""
+    return ctypes.windll.kernel32.GetTickCount() & 0xFFFFFFFF, _pointer()
+
+
+def _pointer():
+    point = ctypes.wintypes.POINT()
+    ctypes.windll.user32.GetCursorPos(ctypes.byref(point))
+    return point.x, point.y
+
+
+def _key_since(moment):
+    """Has a key been pressed since `moment`? Windows reports the last input
+    of any kind, so input while the pointer moved is taken for the mouse,
+    which stops no speech."""
+    tick, pointer = moment
+    # LASTINPUTINFO: its own size, then the tick count of the last input.
+    last = (ctypes.wintypes.DWORD * 2)(8, 0)
+    if not ctypes.windll.user32.GetLastInputInfo(ctypes.byref(last)):
+        return False
+    # The tick count wraps every 49 days.
+    later = (last[1] - tick) & 0xFFFFFFFF
+    return 0 < later < 0x80000000 and _pointer() == pointer
+
+
 class NvdaChannel(Channel):
     """Speak through a running NVDA, from any process, regardless of focus.
 
@@ -74,6 +120,15 @@ class NvdaChannel(Channel):
     has finished the utterance. It needs NVDA 2024.1 or newer; older copies
     answer 1717 (RPC_S_UNKNOWN_IF) and fall back to `speakText`, which cannot
     report completion.
+
+    ITS ANSWER CANNOT BE TRUSTED FOR A LINE THAT WAS CUT OFF. NVDA stops the
+    synthesiser before it reports the cut, and a synthesiser that answers a
+    stop with "done speaking" gets in first, so the call returns success
+    (NVDA 2026.3.2 with Tiflotecnia Voices: every cut line). `cut_off` goes by
+    a mark ahead of the last word instead, which a cut line never reaches. Not
+    a mark at the end: NVDA delivers marks through a queue and "done" straight
+    from the synthesiser, so an end mark can be lost on a line heard whole. A
+    key pressed after the mark covers the last word and the silence after it.
     """
 
     name = "NVDA"
@@ -87,12 +142,14 @@ class NvdaChannel(Channel):
     # measured 16 ms when dropped, 547 ms when spoken, same code.
     PRIORITY_NOW = 2
     RPC_S_UNKNOWN_IF = 1717
+    ERROR_CANCELLED = 1223
 
     def __init__(self):
         self._dll = None
         self._ssml = True
         try:
             self._dll = ctypes.windll.LoadLibrary(_bundled("nvdaControllerClient.dll"))
+            self._dll.nvdaController_setOnSsmlMarkReachedCallback(_mark_reached)
         except OSError:
             self._dll = None
 
@@ -102,14 +159,22 @@ class NvdaChannel(Channel):
         return self._dll is not None and self._dll.nvdaController_testIfRunning() == 0
 
     def speak(self, text, interrupt=False, poll=None):
+        self.cut_off = False
         if self._ssml:
+            ssml, marked = _marked(text)
+            # With one word there is no mark, and the whole line is covered
+            # by the key.
+            _line.reached = None if marked else _moment()
             result = self._dll.nvdaController_speakSsml(
-                f"<speak>{_xml_escape(text)}</speak>",
+                ssml,
                 self.SYMBOL_LEVEL_UNCHANGED,
                 self.PRIORITY_NOW if interrupt else self.PRIORITY_NORMAL,
                 False,  # synchronous: return only once it has been spoken
             )
             if result != self.RPC_S_UNKNOWN_IF:
+                self.cut_off = (result == self.ERROR_CANCELLED
+                                or _line.reached is None
+                                or _key_since(_line.reached))
                 return result == 0
             # Too old for the version 2 API: stop promising completion.
             self._ssml = False
@@ -244,6 +309,17 @@ class SapiChannel(Channel):
         voice = self._connect()
         tokens = voice.GetVoices()
         return [str(tokens.Item(i).GetDescription()) for i in range(tokens.Count)]
+
+
+def _marked(text):
+    """`text` as SSML with a mark ahead of its last word, and whether it has
+    one: a line of one word has nothing to put it after."""
+    space = _LAST_WORD.search(text)
+    if space is None or not text[:space.start()].strip():
+        return f"<speak>{_xml_escape(text)}</speak>", False
+    before, last = text[:space.end()], text[space.end():]
+    return (f'<speak>{_xml_escape(before)}<mark name="last"/>'
+            f"{_xml_escape(last)}</speak>"), True
 
 
 def _xml_escape(text):
