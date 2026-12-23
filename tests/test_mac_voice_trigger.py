@@ -1,6 +1,6 @@
 """The Mac voice key watch claims key combinations as Carbon hot keys, a Mac
-offering no double taps. Carbon is replaced, so these run on either
-system."""
+offering no double taps. Carbon is replaced, so all but the last run on
+either system."""
 
 import threading
 
@@ -104,7 +104,7 @@ def test_a_mac_offers_key_combinations_only(monkeypatch, saved_settings):
     if not keys._MAC:
         pytest.skip("a Mac's keys")
     assert keys.KINDS == keys.LOCK_KINDS == (keys.COMBINATION,)
-    # A double tap saved before is the default combination now.
+    # A saved double tap reads as the default combination.
     saved_settings[settings.VOICE_KEY_KIND] = keys.DOUBLE_CONTROL
     saved_settings[settings.VOICE_KEY_MODS] = []
     assert keys.saved() == keys.DEFAULT

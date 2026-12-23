@@ -1,4 +1,4 @@
-"""The voice key on the Voice tab of App settings: a combination is built from
+"""The voice and listen lock keys in App settings: a combination is built from
 modifier checkboxes and a key list, and is checked before anything is saved.
 Built hidden: nothing is shown and focus does not move."""
 

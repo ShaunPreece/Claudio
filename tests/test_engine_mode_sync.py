@@ -1,6 +1,7 @@
-"""Engine._note_cli_mode: the CLI reports its permission mode after every
-change, including the ones Claudio asked for. Only a change it made for a
-reason of its own (the phone, or leaving plan mode) reaches the window."""
+"""What the engine makes of the CLI's answers about its permission mode, its
+model and an interrupt. The CLI reports its mode after every change, Claudio's
+requests included, and only a change it made for a reason of its own (the
+phone, or leaving plan mode) reaches the window. A refusal is reported."""
 
 import asyncio
 from collections import deque

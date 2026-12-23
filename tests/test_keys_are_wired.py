@@ -1,8 +1,9 @@
-"""Every app-wide key the README promises is wired to something.
+"""Every app-wide key the README and the user guide name is wired to
+something, and every command the guide says to type is handled.
 
-In the native chat every control is a real Windows control, so a menu
-accelerator fires wherever focus is. A key is wired when it is a menu item's
-accelerator, one of the frame's FRAME_KEYS, or one of the transcript's own.
+A menu accelerator fires wherever focus is in the window. A key is wired when
+it is a menu item's accelerator, one of the frame's FRAME_KEYS, or one of the
+transcript's own.
 """
 
 import pathlib
@@ -20,8 +21,9 @@ from ui import main_frame  # noqa: E402
 
 ROOT = pathlib.Path(__file__).resolve().parents[1]
 
-# Handled by `NativeTranscript._on_char_hook`, which sees every key pressed in
-# the window, not only those in the transcript.
+# Handled by each transcript's `_on_char_hook` (`NativeTranscript`, and
+# `WebTranscript` on a Mac), which sees every key pressed in the window, not
+# only those in the transcript.
 TRANSCRIPT_KEYS = {"Ctrl+E", "Ctrl+R"}
 
 
