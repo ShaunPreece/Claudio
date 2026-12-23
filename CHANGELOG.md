@@ -6,9 +6,7 @@ This file is the single source: the build script extracts the section matching
 the version being built and shows it in the installer, so release notes are
 written once and cannot drift from what ships.
 
-## Not yet released
-
-Renamed to its version when that version is built.
+## 1.1.0 - 23rd December 2026
 
 - Fixed: Check for Claude Code updates now checks Claude Code installed with
   Anthropic's own installer, and offers the update when there is one. It used
@@ -47,7 +45,7 @@ Renamed to its version when that version is built.
   screen reader, NVDA or JAWS, with nothing to download. It asks which voice
   when you first switch it on, before anything is downloaded, and Back takes
   you to where you were with nothing changed. App settings can remove the
-  natural voice's files.
+  natural voice's files. Thank you to Laurent, who contributed this work.
 - Changed: App settings asks what the assistant speaks with first, the natural
   voice, a Windows voice or your screen reader, and then lists only the voices
   for that, instead of every voice in one long list.
