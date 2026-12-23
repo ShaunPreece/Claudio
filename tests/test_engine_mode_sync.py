@@ -143,6 +143,54 @@ def test_a_refused_model_is_reported():
     assert seen == [ev.Error("Could not change the model: Unknown model")]
 
 
+def default_sent(settings_answer):
+    """What the CLI is sent when Default is chosen, given its answer to
+    get_settings, and what the window is told Default runs."""
+    sent = []
+
+    class Query:
+        async def _send_control_request(self, request, timeout):
+            assert request == {"subtype": "get_settings"}
+            if isinstance(settings_answer, Exception):
+                raise settings_answer
+            return settings_answer
+
+    class Client:
+        _query = Query()
+
+        async def set_model(self, model):
+            sent.append(model)
+
+    eng = Engine(lambda event: None, permission_handler=None)
+    eng.client = Client()
+
+    async def choose_default():
+        eng._configured_model = await eng._read_configured_model()
+        await eng._apply_model(None)
+        await eng._apply_model("sonnet")
+
+    asyncio.run(choose_default())
+    assert sent[1] == "sonnet"
+    assert sent[0] == eng._configured_model
+    return sent[0]
+
+
+def test_default_is_the_model_the_settings_name(monkeypatch):
+    monkeypatch.delenv("ANTHROPIC_MODEL", raising=False)
+    assert default_sent({"effective": {"model": "opus[1m]"}}) == "opus[1m]"
+    assert default_sent({"effective": {
+        "model": "opus", "env": {"ANTHROPIC_MODEL": "haiku"}}}) == "haiku"
+    monkeypatch.setenv("ANTHROPIC_MODEL", "fable")
+    assert default_sent({"effective": {"model": "opus"}}) == "fable"
+
+
+def test_default_is_the_accounts_when_the_settings_name_none(monkeypatch):
+    monkeypatch.delenv("ANTHROPIC_MODEL", raising=False)
+    assert default_sent({"effective": {}}) is None
+    assert default_sent({"effective": {"model": "default"}}) is None
+    assert default_sent(Exception("Unknown subtype")) is None
+
+
 def test_a_failed_interrupt_is_reported():
     seen = []
     eng = Engine(seen.append, permission_handler=None)

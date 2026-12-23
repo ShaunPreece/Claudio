@@ -91,22 +91,28 @@ def fallback_options(saved):
     return _with_saved(list(FALLBACK_OPTIONS), saved)
 
 
-def options_from_cli(models, saved):
+def options_from_cli(models, saved, configured=None):
     """The Model menu built from the `models` list in the CLI's initialize
     response, which is tailored to the account and carries each entry's
     resolved id and effort support. Empty if the list is missing or unusable,
-    so the caller keeps what it has."""
+    so the caller keeps what it has.
+
+    `configured`: the model the user's Claude Code settings name, or None. The
+    CLI's "default" entry describes the account's default and ignores it, so
+    the Default item is then described from the configured model instead."""
+    models = [m for m in models or [] if isinstance(m, dict) and m.get("value")]
     options = []
     seen = set()
-    for m in models or []:
-        if not isinstance(m, dict) or not m.get("value"):
-            continue
+    for m in models:
         # The CLI names its no-flag default "default"; passing that literally
         # as --model is not the same as passing nothing.
         value = None if m["value"] == "default" else m["value"]
         if value in seen:
             continue
         seen.add(value)
+        if value is None and configured:
+            options.append(_configured_default(models, configured))
+            continue
         resolved = m.get("resolvedModel") or None
         name = m.get("displayName") or pretty_model(resolved or value)
         if value is None:
@@ -115,16 +121,37 @@ def options_from_cli(models, saved):
             label = f"{name} (latest)"
         else:
             label = name
-        levels = tuple(level for level in EFFORT_LEVELS
-                       if m.get("supportsEffort")
-                       and level in (m.get("supportedEffortLevels") or ()))
-        # The CLI separates phrases with a middle dot, which is read aloud as
-        # a symbol name.
-        help_text = (m.get("description") or "").replace(" · ", ", ")
-        options.append(ModelOption(value, label, resolved, levels, help_text))
+        options.append(ModelOption(value, label, resolved, _effort_levels(m),
+                                   _help_text(m)))
     if not options:
         return []
     return _with_saved(options, saved)
+
+
+def _effort_levels(entry):
+    return tuple(level for level in EFFORT_LEVELS
+                 if entry.get("supportsEffort")
+                 and level in (entry.get("supportedEffortLevels") or ()))
+
+
+def _help_text(entry):
+    # The CLI separates phrases with a middle dot, which is read aloud as a
+    # symbol name.
+    return (entry.get("description") or "").replace(" · ", ", ")
+
+
+def _configured_default(models, configured):
+    """The Default item when the settings name a model. One the list does not
+    offer keeps its name and no more: its id and effort levels are unknown."""
+    # "opus[1m]" is "opus" with the longer context, and is listed as "opus".
+    names = (configured, configured.removesuffix("[1m]"))
+    entry = next((m for name in names for m in models
+                  if name in (m["value"], m.get("resolvedModel"))), None)
+    if entry is None:
+        return ModelOption(None, f"Default ({pretty_model(names[-1])})")
+    resolved = entry.get("resolvedModel") or None
+    return ModelOption(None, f"Default ({pretty_model(resolved or names[-1])})",
+                       resolved, _effort_levels(entry), _help_text(entry))
 
 
 def _with_saved(options, saved):

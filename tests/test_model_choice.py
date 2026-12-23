@@ -32,6 +32,27 @@ def test_default_maps_to_no_flag_and_names_its_model():
     assert "·" not in opt.help
 
 
+def test_default_names_the_model_the_settings_do():
+    opts = by_value(mc.options_from_cli(CLI_MODELS, None, "haiku"))
+    assert opts[None].label == "Default (Haiku 4.5)"
+    assert opts[None].resolved == "claude-haiku-4-5-20251001"
+    assert opts[None].effort_levels == ()
+    assert len(opts) == len(CLI_MODELS)
+
+
+def test_a_configured_long_context_model_is_found_in_the_list():
+    for configured in ("opus[1m]", "claude-opus-5-5[1m]"):
+        opt = by_value(mc.options_from_cli(CLI_MODELS, None, configured))[None]
+        assert opt.label == "Default (Opus 5.5)"
+        assert opt.resolved == "claude-opus-5-5"
+
+
+def test_a_configured_model_not_in_the_list_is_still_named():
+    opt = by_value(mc.options_from_cli(
+        CLI_MODELS, None, "claude-opus-4-1[1m]"))[None]
+    assert opt == mc.ModelOption(None, "Default (Opus 4.1)")
+
+
 def test_aliases_are_marked_latest_and_ids_are_bare():
     opts = by_value(mc.options_from_cli(CLI_MODELS, None))
     assert opts["opus"].label == "Opus 5.5 (latest)"

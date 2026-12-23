@@ -938,8 +938,9 @@ engine, so Claudio provides its own accessible versions.
   for example from your phone under Remote Control, or when Claude leaves Plan
   after you approve a plan, Claudio says the new mode.
 
-- Model: choose which Claude model answers, or leave it on Default to use
-  whatever your account is set to. The list comes from Claude Code itself, so
+- Model: choose which Claude model answers, or leave it on Default to use the
+  model named in your Claude Code settings or, if they name none, your
+  account's default. Default says which model that is. The list comes from Claude Code itself, so
   it always matches what your account offers. An item marked latest moves to
   each new release of that model; the others stay on one version. This
   replaces the terminal's /model picker.

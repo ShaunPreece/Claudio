@@ -272,11 +272,12 @@ class ModelMenus:
         label = opt.label if opt else alias
         frame.transcript.announce(f"Model set to {label}.{self._effort_caveat()}")
 
-    def apply_cli_models(self, models, announce=True):
+    def apply_cli_models(self, models, configured=None, announce=True):
         """Rebuild the Model menu from the CLI's list and take the resolved id
-        of the current choice from it. `announce` False keeps a changed model
-        quiet, for when the welcome about to be spoken names it anyway."""
-        options = mc.options_from_cli(models, self.model)
+        of the current choice from it. `configured` is the model Default runs,
+        when the user's settings name one. `announce` False keeps a changed
+        model quiet, for when the welcome about to be spoken names it anyway."""
+        options = mc.options_from_cli(models, self.model, configured)
         if not options:
             return
         self.options = options

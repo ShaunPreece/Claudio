@@ -110,6 +110,9 @@ MCP_ADDED_RETRY_S = 0.5
 # How long a control request of our own may take. Each is answered by the CLI
 # without a model turn, mid-turn included, so a long wait means it is stuck.
 CONTROL_TIMEOUT_S = 15
+# How long the CLI is given to report its settings. Asked while connecting, so
+# a stall must not hold the window's start.
+SETTINGS_TIMEOUT_S = 5
 # How long shutdown gives the CLI to stop the tasks still running, all at once.
 TASK_STOP_TIMEOUT_S = 5
 # How long a closing process waits for its engines to finish shutting down:
@@ -321,6 +324,9 @@ class Engine:
         # The mode the CLI last confirmed it is in, which a refused change
         # goes back to.
         self._cli_mode = self._permission_mode
+        # The model the user's configuration names, or None when it names none
+        # (see _read_configured_model).
+        self._configured_model = None
         # ids of the CLI's tasks that have started and not reported an end,
         # foreground and background alike. See `_stop_live_tasks`.
         self._live_tasks = set()
@@ -461,8 +467,10 @@ class Engine:
             self._cli_mode = self._permission_mode
             self.client = ClaudeSDKClient(options)
             await self.client.connect()
-            self._connected = not self._shutting_down
             self._take_elicitations()
+            # Before `_connected`, so no prompt can be sent while it waits.
+            self._configured_model = await self._read_configured_model()
+            self._connected = not self._shutting_down
             self._log_event("connect", ok=True, resume=self.resume,
                             model=self._model, effort=self._effort,
                             cwd=str(self.cwd))
@@ -477,7 +485,8 @@ class Engine:
             # initialize response without yielding to the reader.
             info = await self._server_info()
             self._note_cli_mode(info.get("current_permission_mode"))
-            self.on_event(ev.Models(_list_of(info, "models")))
+            self.on_event(ev.Models(_list_of(info, "models"),
+                                    self._configured_model))
             self.on_event(ev.Commands(_list_of(info, "commands")))
             self.on_event(ev.Ready())
         except Exception as exc:
@@ -505,6 +514,25 @@ class Engine:
         except Exception as exc:
             self._log_event("server_info_error", error=str(exc))
             return {}
+
+    async def _read_configured_model(self):
+        """The model a session launched with no --model runs, when the user's
+        configuration names one: ANTHROPIC_MODEL, else the settings files'
+        `model`. None when neither does, or the CLI cannot say, and the
+        account's default is then what runs.
+
+        The CLI's own model list ignores both: its "default" entry is always
+        the account's default (DevTools/default_model_probe.py)."""
+        try:
+            answer = await self._control({"subtype": "get_settings"},
+                                         timeout=SETTINGS_TIMEOUT_S)
+        except ControlRequestFailed:
+            return None
+        effective = answer.get("effective") or {}
+        model = ((effective.get("env") or {}).get("ANTHROPIC_MODEL")
+                 or os.environ.get("ANTHROPIC_MODEL")
+                 or effective.get("model"))
+        return None if model == "default" else model or None
 
     async def mcp_status(self):
         """The CLI's report on each MCP server and its tools, with their
@@ -1125,7 +1153,7 @@ class Engine:
         self.on_event(ev.PermissionMode(mode))
 
     def set_model(self, model):
-        """Switch the model: an alias or None for the CLI default. Kept for
+        """Switch the model: an alias or None for the user's default. Kept for
         the next connect and applied to a live session at once."""
         self._model = model
         if self.loop and self.client:
@@ -1135,7 +1163,10 @@ class Engine:
         # Awaited, as with permission modes: the CLI can refuse a model, and
         # its answer is the only sign before a reply arrives on the old one.
         try:
-            await self.client.set_model(model)
+            # Sent None, the CLI goes to the account's default even when the
+            # settings name a model, which is not what a launch with no
+            # --model does (DevTools/default_model_probe.py).
+            await self.client.set_model(model or self._configured_model)
         except Exception as exc:
             self._log_event("model_refused", model=model, error=str(exc))
             self.on_event(ev.Error(f"Could not change the model: {exc}"))

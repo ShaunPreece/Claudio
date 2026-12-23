@@ -30,8 +30,12 @@ class Status:
 @dataclass(frozen=True, slots=True)
 class Models:
     """The initialize response's `models`: dicts of value, resolvedModel,
-    displayName, description, supportsEffort and supportedEffortLevels."""
+    displayName, description, supportsEffort and supportedEffortLevels.
+
+    `configured`: the model the user's Claude Code configuration names, which
+    is what Default runs; None when it names none."""
     models: list[dict[str, Any]]
+    configured: str | None = None
 
 
 @dataclass(frozen=True, slots=True)

@@ -14,6 +14,10 @@ Renamed to its version when that version is built.
   Anthropic's own installer, and offers the update when there is one. It used
   to say Claude Code updates itself, even when those updates had stopped and
   it was weeks behind.
+- Fixed: Default in the Model menu now always means the same model. If your
+  Claude Code settings name a model, Default uses it and says so. Before, it
+  named your account's default, and switched to that during a conversation,
+  while new conversations used the model in your settings.
 - Fixed: when you sign in, a browser that opens the sign-in page behind
   other windows is now brought to the front. If the page does not open at
   all within a few seconds, Claudio opens a sign-in page itself, which shows

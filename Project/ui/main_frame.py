@@ -1413,12 +1413,13 @@ class MainFrame(wx.Frame):
                 self._on_ready()
             case ev.Status(text):
                 self.set_status(text)
-            case ev.Models(models):
+            case ev.Models(models, configured):
                 # Arrives just before Ready. A welcome still held is re-worded
                 # with the confirmed model and speaks it, so no separate
                 # announcement races it.
                 held = bool(self._welcome_msg)
-                self.models.apply_cli_models(models, announce=not held)
+                self.models.apply_cli_models(models, configured,
+                                             announce=not held)
                 if held:
                     self._welcome_msg = self._welcome_text()
             case ev.Commands(commands):
