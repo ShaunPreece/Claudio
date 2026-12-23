@@ -6,9 +6,7 @@ This file is the single source: the build script extracts the section matching
 the version being built and shows it in the installer, so release notes are
 written once and cannot drift from what ships.
 
-## Not yet released
-
-Renamed to its version when that version is built.
+## 1.1.1 - 23rd December 2026
 
 - Fixed: if you are already signed in, setup and Log in or change account ask
   whether to keep your account, and open on Keep this account. They used to

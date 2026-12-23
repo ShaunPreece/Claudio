@@ -13,11 +13,11 @@
 ; and release-notes.txt the last build left.
 
 #define AppName "Claudio"
-#define AppVersion "1.1.0"
+#define AppVersion "1.1.1"
 ; The same version with any pre-release label stripped. Windows version
 ; resources are four numbers by definition, so they cannot hold "-beta.1".
 ; Synced from version.py by stamp_build.py alongside AppVersion.
-#define AppVersionNumbers "1.1.0"
+#define AppVersionNumbers "1.1.1"
 #define AppPublisher "Shaun Preece"
 #define AppExeName "Claudio.exe"
 ; Where an upgrade keeps the installed version until the new one is in.

@@ -4,4 +4,4 @@ code a build holds is the build stamp's job (_build_info.py). The build script
 copies it into installer.iss.
 """
 
-__version__ = "1.1.0"
+__version__ = "1.1.1"

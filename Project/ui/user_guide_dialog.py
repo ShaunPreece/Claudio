@@ -800,7 +800,9 @@ engine, so Claudio provides its own accessible versions.
   dialog.
 
   Log in or change account: sign in, or switch to a different Claude account,
-  the same way as during setup above. If a conversation is open, it is kept,
+  the same way as during setup above. If you are already signed in, it first
+  asks whether to keep that account, and Switch account opens your browser to
+  sign in with a different one. If a conversation is open, it is kept,
   and you start a new one (Ctrl+N) to use the new account; otherwise Claudio
   moves onto it straight away. The Sign in window also has "Use a terminal
   instead". The in-app sign-in is for a Claude subscription (Pro, Max, Team or
