@@ -13,6 +13,7 @@ from selfdrive import channel as channels
 
 from .selfdrive import apps, native, uia
 
+
 # A private instance, so this signature reaches no other module's calls.
 _user32 = ctypes.WinDLL("user32", use_last_error=True)
 _user32.AllowSetForegroundWindow.argtypes = [ctypes.c_uint]

@@ -174,10 +174,11 @@ class ReaderChannel:
 
     A READER THAT CANNOT SAY WHEN IT HAS FINISHED (JAWS, or NVDA older than
     2024.1) IS HANDED EACH SENTENCE AT ONCE, to queue behind the last. Waiting
-    out `reading_time` per sentence instead left a gap after each one as long
-    as the estimate's error, which at a screen reader user's usual rate is
-    most of it, and Control then stopped only the sentence it fell in. Queued
-    in the reader, Control clears the whole answer, as it would any speech.
+    out `reading_time` per sentence instead leaves a gap after each one as
+    long as the estimate's error, which at a screen reader user's usual rate
+    is most of it, and Control then stops only the sentence it falls in.
+    Queued in the reader, Control clears the whole answer, as it would any
+    speech.
     `playing` still follows the estimate, summed over the queue, so
     `say_and_wait` and the microphone wait for the speech, not the queue.
 
@@ -224,8 +225,8 @@ class ReaderChannel:
             # what the reader was reading for the user, never for Claude's
             # own sentence before. The speaker takes an empty queue for a
             # pause, and a reply streamed a few words at a time empties it
-            # between sentences, so without this each new sentence cut the
-            # one being read.
+            # between sentences, so without this each new sentence cuts off
+            # the one being read.
             interrupt = False
         self._current = reader
         try:

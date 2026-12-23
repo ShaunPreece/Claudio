@@ -7,8 +7,8 @@ import os
 import pytest
 import win32con
 import win32gui
-from helpers import bare_run
 
+from helpers import bare_run
 from win.selfdrive import native
 
 

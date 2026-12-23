@@ -1,10 +1,12 @@
-"""The OK and Cancel row of a dialog whose controls sit on a panel."""
+"""The OK and Cancel row of a dialog, whether or not its controls sit on a
+panel."""
 
 import wx
 
 
 def ok_cancel_row(panel, ok_label="", cancel_label=""):
-    """The realised row, OK the default button, for the panel's sizer.
+    """The realised row, OK the default button, for `panel`'s sizer. `panel`
+    is the dialog itself when it has no panel.
 
     The buttons are children of the PANEL, like everything else in its sizer.
     CreateStdDialogButtonSizer parents them on the dialog, which wx asserts on

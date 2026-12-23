@@ -49,13 +49,13 @@ def apply(parent, launcher_on, assistant_on, voice_input=None,
     """Turn the switches to these, download what a voice feature now needs,
     save, and bring the background into line. `voice_input` None keeps it as
     it is, for the callers that offer only the other two. `first_run`: setup
-    is asking, so a voice feature left on counts as switched on. `report(problem,
-    note)` is called on the GUI thread once the background has been told:
-    `problem` is None unless something failed, and `note` says what changed. `start` False
-    sets the sign-in entry without starting the background, for setup with
-    Claude Code not installed. `voice`: the assistant's voice just chosen
-    (`voice_question`), or None to keep the one saved. Returns the
-    `VoiceSetup`."""
+    is asking, so a voice feature left on counts as switched on.
+    `report(problem, note)` is called on the GUI thread once the background
+    has been told: `problem` is None unless something failed, and `note` says
+    what changed. `start` False sets the sign-in entry without starting the
+    background, for setup with Claude Code not installed. `voice`: the
+    assistant's voice just chosen (`voice_question`), or None to keep the one
+    saved. Returns the `VoiceSetup`."""
     saved = settings.read_all()
     if voice_input is None:
         voice_input = settings.VOICE_INPUT.get(saved)

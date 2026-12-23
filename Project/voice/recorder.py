@@ -138,9 +138,9 @@ class OpenMic:
 
     `on_started()` as speech is confirmed, `on_heard(samples)` as each
     utterance ends and `on_ended()` for speech that ended with nothing more to
-    hand over (`utterances.ENDED`), all on that thread. `on_lost(message)` once, if the
-    device stops delivering sound (unplugged, or taken by another app in
-    exclusive mode) and no other default has taken its place.
+    hand over (`utterances.ENDED`), all on that thread. `on_lost(message)`
+    once, if the device stops delivering sound (unplugged, or taken by another
+    app in exclusive mode) and no other default has taken its place.
     `on_moved(name)` when the stream has moved to a new default microphone
     (`audio_streams`), on whichever thread found the change."""
 

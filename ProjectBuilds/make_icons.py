@@ -38,6 +38,7 @@ from AppKit import (
 )
 from Foundation import NSMakePoint, NSMakeRect
 
+
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 ASSETS = os.path.join(ROOT, "ProjectAssets", "icons")
 MENU_BAR = os.path.join(ROOT, "Project", "mac", "icons")

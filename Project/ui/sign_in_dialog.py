@@ -17,10 +17,9 @@ in the browser, and a result dialog opening behind it is never heard.
 Claude Code opens the browser itself, and the page it opens hands the login
 back by itself. Claudio, being in front, lets the browser take the front
 (`foreground.let_any_take_front`). When that page still does not come to the
-front, Claudio brings the
-browser's window forward if the page arrived in one, and otherwise opens the
-link Claude Code printed, which ends at a page showing a code to paste: an
-extra step, so only the last resort.
+front, Claudio brings the browser's window forward if the page arrived in
+one, and otherwise opens the link Claude Code printed, which ends at a page
+showing a code to paste: an extra step, so only the last resort.
 """
 
 import os
@@ -184,8 +183,8 @@ class _WaitingDialog(ThemedDialog):
         self._replies_heard = 0
 
     def _relayout(self):
-        # Sized to what is shown: the intro paragraph and the code box change
-        # the height, so a fixed size cuts off the buttons.
+        # Sized to what is shown: the intro paragraph changes the height and
+        # the buttons on offer the width, so a fixed size cuts some off.
         self.Layout()
         self.Fit()
 

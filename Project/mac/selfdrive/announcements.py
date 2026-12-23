@@ -17,8 +17,9 @@ AXObserver on its app. The Mac counterpart of `win/selfdrive/announcements.py`.
 import threading
 
 from applog import log
-from . import ax as reading
 from selfdrive.heard import Heard
+
+from . import ax as reading
 
 
 # How long registration is given before the drive goes on without it.

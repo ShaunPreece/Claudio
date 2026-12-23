@@ -7,6 +7,7 @@ import features
 from ui.assistant_voices import AssistantVoices
 from voice import kokoro
 
+
 INSTALLED = ["Microsoft George", "Microsoft Hazel"]
 HEART = kokoro.setting_for(kokoro.DEFAULT_VOICE)
 EMMA = kokoro.setting_for("bf_emma")

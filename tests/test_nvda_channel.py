@@ -5,10 +5,12 @@ import sys
 
 import pytest
 
+
 if sys.platform != "win32":
     pytest.skip("NVDA runs on Windows", allow_module_level=True)
 
 from win.selfdrive import speech
+
 
 STILL = (5, 5)
 

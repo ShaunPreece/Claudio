@@ -13,7 +13,7 @@ active, and the assistant's window is hidden.
 
 THE SPEAKER NEVER DOWNLOADS. The natural voice is fetched in a window
 (`ui.voice_setup`), which can be cancelled and reports a failure where it can
-be read again. A speaker that fetched it too turned a Cancel into a 350
+be read again. A speaker that fetched it too would turn a Cancel into a 350
 megabyte download at the next sign-in, spoken over the screen reader.
 
 WITHOUT THE ASSISTANT THERE IS STILL A SPEAKER, system voice only. Voice
@@ -56,11 +56,11 @@ class Speaker:
         """`voice`: the assistant's voice setting, see
         `kokoro.voice_from_setting`, or `kokoro.SCREEN_READER`.
         `allow_natural`: False keeps to the system voice.
-        `before_speaking()`: called on
-        the speaker's thread as it starts talking after a silence, not before
-        every sentence: under Narrator, silencing the screen reader is a Ctrl
-        keystroke into the app in front. Never called when speaking through
-        the screen reader, whose own interrupt does that instead."""
+        `before_speaking()`: called on the speaker's thread as it starts
+        talking after a silence, not before every sentence: under Narrator,
+        silencing the screen reader is a Ctrl keystroke into the app in
+        front. Never called when speaking through the screen reader, whose
+        own interrupt does that instead."""
         self._through_reader = voice == kokoro.SCREEN_READER
         self._before_speaking = (None if self._through_reader
                                  else before_speaking)
