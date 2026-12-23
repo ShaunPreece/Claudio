@@ -45,8 +45,8 @@ LETTERS = {
     "L": (lambda model: model.item_stops(firsts=True), "No more lists"),
 }
 
-# Measured contrast against "bg": text
-# 18.9:1 light and 14.6:1 dark, and every speaker line colour at least 5.1:1.
+# Measured contrast against "bg": text 18.9:1 light and 14.6:1 dark, and every
+# speaker line colour at least 5.1:1.
 # "listening" is the message box while the listen lock talks to the window:
 # text on it measures 15.3:1 light and 12.3:1 dark.
 PALETTES = {

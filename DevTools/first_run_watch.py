@@ -2,13 +2,14 @@
 setup.log: which app was in front and when, each macOS prompt included, and
 which Claudio processes ran.
 
-It waits for every Claudio to quit, Claudio Dev and the installed app,
-installs a new build from --install when given, opens it once all is ready
-(nothing should be opened by hand meanwhile), then puts the user's
+It waits for every Claudio to quit, Claudio Dev and the installed app, and
+installs a new build from --install when given. It then puts the user's
 settings aside, kept as settings.json.before-first-run (an older backup is
-left as it is), and starts a fresh file with the focus and stream logs on, so setup runs as for a new user and the first window logs
-what it does. It never puts the settings back: that is done by hand once the
-run has been read (the backup is the whole file).
+left as it is), and starts a fresh file with the focus and stream logs on, so
+setup runs as for a new user and the first window logs what it does. Last, it
+opens Claudio; nothing should be opened by hand meanwhile. It never puts the
+settings back: that is done by hand once the run has been read (the backup is
+the whole file).
 
 Detached from the shell that starts it, so it outlives Claudio Dev, and ends
 itself after --minutes.

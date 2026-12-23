@@ -2,11 +2,11 @@
 `win/selfdrive/presence.py`, whose rules this follows.
 
   - THE DRIVE'S OWN EVENTS CARRY `keyboard.STAMP`, read back here from
-    kCGEventSourceUserData (DevTools/selfdrive_mac_input.py --stamp), and
-    so are the user's when they lack it. Except one kind: VoiceOver takes
-    arrow keys and posts them again without the stamp, so a key from
-    VoiceOver's process is the drive's when the drive has just posted that
-    key (`keyboard.claim_echo`).
+    kCGEventSourceUserData (DevTools/selfdrive_mac_input.py --stamp). An
+    event without it is the user's, except one kind: VoiceOver takes arrow
+    keys and posts them again without the stamp, so a key from VoiceOver's
+    process is the drive's when the drive has just posted that key
+    (`keyboard.claim_echo`).
   - A MODIFIER ON ITS OWN IS NEVER EVIDENCE, so the approval chord can be
     pressed a key at a time.
   - THE APPROVAL CHORD IS OURS: a key arriving with Control, Command and
@@ -15,8 +15,8 @@
   - MOUSE MOVEMENT IS NOT WATCHED (a nudged desk would pause the run);
     buttons and the wheel are.
 
-A listen-only event tap AT THE HARDWARE (HID) LEVEL, which needs Input
-Monitoring. Not the session level: VoiceOver keeps the keys its Quick Nav
+A listen-only event tap AT THE HARDWARE (HID) LEVEL, which Accessibility
+allows. Not the session level: VoiceOver keeps the keys its Quick Nav
 uses (arrows, and single letters outside a text field) before they reach a
 session tap, so a user navigating with VoiceOver would never pause the
 drive (DevTools/key_tap_level_probe.py). macOS turns a tap off when its

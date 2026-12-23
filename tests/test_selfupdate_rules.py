@@ -1,5 +1,5 @@
 """The pure rules behind Claudio's own update check: version ordering, the
-index document, the verdict, how often to look, and every sentence.
+index document, the verdict, and every sentence.
 
 Nearly all of these pin a failure that is SILENT in the field. An off-by-one
 in the comparison shows up as a user never being offered anything, which looks

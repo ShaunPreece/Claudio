@@ -9,11 +9,11 @@ class Step:
     """`granted()` is True or False, or None where the system will not say.
     `ask()` raises the system's prompt, or opens the settings page where the
     permission is switched on, and returns once the prompt has been answered
-    where the system says when; it is run off the GUI thread. `in_settings`
-    marks a permission turned on in the system's settings rather than in a
-    prompt, which setup then waits for, watching `granted()` off the GUI
-    thread. `restart` marks one that takes effect only once Claudio is opened
-    again."""
+    where the system says when; it is run off the GUI thread unless
+    `on_main`. `in_settings` marks a permission turned on in the system's
+    settings rather than in a prompt, which setup then waits for, watching
+    `granted()` off the GUI thread. `restart` marks one that takes effect
+    only once Claudio is opened again."""
 
     key: str
     title: str

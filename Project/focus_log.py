@@ -2,7 +2,7 @@
 for tracing something a screen reader reads that nobody asked it to.
 
 Three sources, written to one file in the order they happen:
-  - chat:     the conversation's own report (`native_transcript`): every
+  - chat:     the conversation's own report (`ui.transcript_base`): every
               focus move between its controls, each key that reaches them,
               and every line it raises for the screen reader to speak.
   - app:      each focus move Python asks the conversation for.

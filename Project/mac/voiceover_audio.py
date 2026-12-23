@@ -1,10 +1,11 @@
 """Whether VoiceOver is making sound, read from Core Audio.
 
 macOS 14 and later list every process using audio as a Core Audio object, and
-say whether its output is running (kAudioProcessPropertyIsRunningOutput). For
-VoiceOver that follows its speech: output starts within about 0.06 seconds of
-a line beginning and stops as it ends (DevTools/reader_output_probe.py). No
-permission is needed to read it, unlike a tap on the audio itself.
+say whether its output is running (kAudioProcessPropertyIsRunningOutput).
+VoiceOver's starts within about 0.06 seconds of a line beginning, but runs on
+after the line ends, so it does not show that VoiceOver has stopped
+(DevTools/reader_output_probe.py). No permission is needed to read it, unlike
+a tap on the audio itself (`voiceover_tap`).
 
 macOS gives no other sign that VoiceOver has finished a line: there is no
 counterpart of iOS's announcement-finished notification.
