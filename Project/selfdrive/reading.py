@@ -254,11 +254,20 @@ def describe(title, found, scope=None, within=None, containing=None,
     return Reading("\n".join(lines), empty=False)
 
 
-def read(title, text_lines, cut, limit, containing=None):
+def read(title, text_lines, cut, containing=None):
     """`Channel.read`'s reading of a whole window titled `title`: its
-    `text_lines`, `cut` True when the system's reader stopped at `limit`
-    characters with more to come."""
+    `text_lines`, `cut` True when the system's reader stopped with more to
+    come."""
     lines = [f"Window: {title}"]
+    if not text_lines and cut:
+        lines.append(
+            f"No text containing '{containing}' in the part that was read, "
+            f"but the window holds more than one reading covers, so it may "
+            f"be further on."
+            if containing else
+            "No text in the part that was read, but the window holds more "
+            "than one reading covers. Use look or see.")
+        return "\n".join(lines)
     if not text_lines:
         lines.append(
             f"No text containing '{containing}'." if containing else
@@ -268,8 +277,8 @@ def read(title, text_lines, cut, limit, containing=None):
     lines.extend(text_lines)
     if cut:
         lines.append(
-            f"(Cut short at {limit} characters, with more "
-            f"to come. Pass containing to read only the lines with given "
-            f"words in them.)"
+            "(Cut short, with more to come."
+            + ("" if containing else " Pass containing to read only the "
+               "lines with given words in them.") + ")"
         )
     return "\n".join(lines)

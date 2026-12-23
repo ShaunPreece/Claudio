@@ -270,7 +270,7 @@ class DesktopChannel(Channel):
                 raise ChannelError(f"Could not read the window: {exc}")
         found = self._read_text(hwnd, containing)
         return reading.read(win32gui.GetWindowText(hwnd), found.lines,
-                            found.cut, uia.WINDOW_TEXT_LIMIT, containing)
+                            found.cut, containing)
 
     @staticmethod
     def _read_resumed(hwnd):

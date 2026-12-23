@@ -426,8 +426,7 @@ def _frame(background=False):
         calls=calls,
         notify=lambda text, title=None: calls.append(f"notify {text}"),
         updates=SimpleNamespace(
-            maybe_auto_check=lambda: calls.append("check"),
-            prompt_install=lambda: calls.append("offer install")),
+            maybe_auto_check=lambda: calls.append("check")),
         app_updates=SimpleNamespace(start=lambda: None,
                                     launch_report=lambda: ""),
         transcript=SimpleNamespace(focus_input=lambda: None))
@@ -437,9 +436,14 @@ def _frame(background=False):
 def test_a_window_without_claude_code_says_so_and_never_asks(monkeypatch):
     """Setup has just said why the install did not happen."""
     monkeypatch.setattr(main_frame.updater, "is_installed", lambda: False)
+    opened = []
+    monkeypatch.setattr(wx.Dialog, "ShowModal",
+                        lambda self: opened.append(self) or wx.ID_CANCEL)
+    monkeypatch.setattr(wx, "MessageBox",
+                        lambda *args: opened.append(args) or wx.NO)
     frame = _frame()
     main_frame.MainFrame._startup_focus(frame)
-    assert "offer install" not in frame.calls
+    assert opened == []
     assert any(main_frame.NOT_INSTALLED in call for call in frame.calls)
 
 
@@ -545,6 +549,26 @@ def test_the_summary_is_paragraphs_with_start_claudio_first():
         assert buttons[0] is dialog.start
         assert [b.GetLabel() for b in buttons][1:] == ["C&lose"]
         assert dialog._notifier._sink is None
+    finally:
+        dialog.Destroy()
+
+
+@pytest.mark.usefixtures("app", "no_focus")
+@pytest.mark.parametrize("restart, pressed", [(False, wx.ID_CANCEL),
+                                              (True, wx.ID_OK)])
+def test_escape_leaves_the_summary_whichever_buttons_it_has(restart, pressed):
+    from ui.welcome_window import SummaryDialog
+
+    record = SetupRecord()
+    record.restart = restart
+    dialog = SummaryDialog(None, record)
+    presses = []
+    dialog.Bind(wx.EVT_BUTTON, lambda event: presses.append(event.GetId()))
+    try:
+        escape = wx.KeyEvent(wx.wxEVT_CHAR_HOOK)
+        escape.SetKeyCode(wx.WXK_ESCAPE)
+        dialog.ProcessEvent(escape)
+        assert presses == [pressed]
     finally:
         dialog.Destroy()
 

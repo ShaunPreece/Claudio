@@ -29,14 +29,6 @@ def test_downloads_have_windows_check_the_certificate():
 
 # ---- the natural voice's files ---------------------------------------------
 
-class _Response(io.BytesIO):
-    def __enter__(self):
-        return self
-
-    def __exit__(self, *_exc):
-        self.close()
-
-
 @pytest.fixture
 def voice_files(monkeypatch, tmp_path):
     """Two small files in place of Kokoro's, served by a fake urlopen that
@@ -50,7 +42,7 @@ def voice_files(monkeypatch, tmp_path):
 
     def urlopen(url, timeout, context):
         contexts.append(context)
-        return _Response(blobs[url.rsplit("/", 1)[1]])
+        return io.BytesIO(blobs[url.rsplit("/", 1)[1]])
 
     monkeypatch.setattr(kokoro.urllib.request, "urlopen", urlopen)
     return SimpleNamespace(blobs=blobs, folder=tmp_path, contexts=contexts)
@@ -270,6 +262,8 @@ def test_switching_the_assistant_on_fetches_its_voice_too(saved_settings,
     [(natural, ready)] = set_up_voice.opened
     assert natural is True
     assert "Voice Assistant starts when you press Continue" in ready
+    # Without it the words go to an open project.
+    assert "start with Hey Claudio" in ready
 
 
 @pytest.mark.parametrize("voice", [kokoro.WINDOWS_DEFAULT,
@@ -514,3 +508,40 @@ def test_saving_a_natural_voice_not_on_disk_offers_its_download(
         None, assistant_on, voice, "base.en", setup) is offered
     assert bool(asked) is offered
     assert ran == ([True] if offered else [])
+
+
+# ---- the sample in App settings ---------------------------------------------
+
+def test_the_sample_plays_again_after_the_natural_voice_is_removed(
+        build_settings, monkeypatch):
+    from ui import settings_dialog
+    from voice import speaker as speaker_module
+
+    said = []
+
+    class Speaker:
+        def __init__(self, _voice, _rate):
+            self.closed = False
+
+        def say(self, text):
+            assert not self.closed
+            said.append(text)
+
+        def silence(self):
+            pass
+
+        def close(self):
+            self.closed = True
+
+    monkeypatch.setattr(speaker_module, "Speaker", Speaker)
+    monkeypatch.setattr(settings_dialog.wx, "MessageBox",
+                        lambda *_a, **_k: wx.YES)
+    monkeypatch.setattr(settings_dialog.kokoro, "has_files", lambda: True)
+    monkeypatch.setattr(settings_dialog.kokoro, "remove", lambda: None)
+    dialog = build_settings()
+    monkeypatch.setattr(dialog, "_chosen_voice",
+                        lambda: kokoro.WINDOWS_DEFAULT)
+    dialog._on_play_sample(None)
+    dialog._on_remove(None)
+    dialog._on_play_sample(None)
+    assert len(said) == 2

@@ -15,7 +15,8 @@ import wx
 import peers
 import settings
 from helpers import Clock, settle, windows_only
-from ui import voice_listener
+from ui import main_frame, voice_listener
+from ui.main_frame import MainFrame
 from ui.voice_listener import ASSISTANT, VoiceListener, Window
 from ui.voice_turns import VoiceTurns
 from voice import commands
@@ -612,9 +613,6 @@ def test_a_window_silences_its_own_voice_as_the_user_speaks(app):
 
 def test_take_spoken_takes_a_locked_prompt_whatever_is_in_front(app,
                                                                monkeypatch):
-    from ui import main_frame
-    from ui.main_frame import MainFrame
-
     later = []
     monkeypatch.setattr(main_frame.wx, "CallAfter",
                         lambda f, *a: later.append((f, a)))
@@ -637,9 +635,6 @@ def test_during_a_drive_spoken_words_are_the_drives(app, monkeypatch):
     # Said with the voice key while the drive's dialog (9) is in front, they
     # are taken for the project's window, which the listener goes on talking
     # to once the dialog has closed.
-    from ui import main_frame
-    from ui.main_frame import MainFrame
-
     later = []
     monkeypatch.setattr(main_frame.wx, "CallAfter",
                         lambda f, *a: later.append((f, a)))
@@ -1289,49 +1284,54 @@ def test_a_lock_ended_while_windows_were_asked_for_shows_no_notice(
     assert listener.speaker.said == []
 
 
-@pytest.mark.parametrize("ticked", [True, False])
-def test_the_frame_reports_the_button_and_the_box(app, monkeypatch, ticked):
-    from ui import main_frame
-    from ui.main_frame import MainFrame
+@pytest.fixture
+def notice(app, monkeypatch):
+    """The notice's dialog on a stand-in. `shown` holds what each one said and
+    offered, `ticked` is its checkbox, and `answer` is called while it is open
+    and gives the button that closed it."""
+    state = SimpleNamespace(shown=[], ticked=True, answer=lambda: wx.ID_OK)
 
     class Dialog:
-        shown = []
+        def __init__(self, _parent, text, title, _style):
+            state.shown.append((title, text))
 
-        def __init__(self, parent, text, title, style):
-            Dialog.shown.append((title, text))
-
-        def SetOKCancelLabels(self, ok, cancel):
-            self.labels = (ok, cancel)
+        def SetOKCancelLabels(self, _ok, _cancel):
+            pass
 
         def ShowCheckBox(self, label, checked):
-            Dialog.shown.append((label, checked))
+            state.shown.append((label, checked))
 
         def ShowModal(self):
-            return main_frame.wx.ID_OK
+            return state.answer()
 
         def IsCheckBoxChecked(self):
-            return ticked
+            return state.ticked
 
         def Destroy(self):
             pass
 
     monkeypatch.setattr(main_frame.wx, "RichMessageDialog", Dialog)
     monkeypatch.setattr(main_frame.wx, "CallAfter", lambda f, *a: f(*a))
+    monkeypatch.setattr(main_frame.notices, "log_front", lambda _title: None)
+    return state
+
+
+def _show_notice(frame, hwnd=7):
+    return MainFrame.show_notice(frame, hwnd, "Listen lock", "Read me.",
+                                 "Show again")
+
+
+@pytest.mark.parametrize("ticked", [True, False])
+def test_the_frame_reports_the_button_and_the_box(notice, ticked):
+    notice.ticked = ticked
     frame = SimpleNamespace(_hwnd=7)
-    assert (MainFrame.show_notice(frame, 7, "Listen lock", "Read me.",
-                                  "Show again") == (True, ticked))
-    assert Dialog.shown == [("Listen lock", "Read me."), ("Show again", True)]
-    assert MainFrame.show_notice(frame, 8, "Listen lock", "Read me.",
-                                 "Show again") is None
+    assert _show_notice(frame) == (True, ticked)
+    assert notice.shown == [("Listen lock", "Read me."), ("Show again", True)]
+    assert _show_notice(frame, hwnd=8) is None
 
 
-def test_a_notice_withdrawn_before_it_opens_is_never_shown(app, monkeypatch):
-    from ui import main_frame
-    from ui.main_frame import MainFrame
-
-    built = []
-    monkeypatch.setattr(main_frame.wx, "RichMessageDialog",
-                        lambda *args: built.append(args))
+def test_a_notice_withdrawn_before_it_opens_is_never_shown(notice,
+                                                           monkeypatch):
     frame = SimpleNamespace(_hwnd=7)
 
     def call_after(work, *args):
@@ -1340,9 +1340,8 @@ def test_a_notice_withdrawn_before_it_opens_is_never_shown(app, monkeypatch):
         work(*args)
 
     monkeypatch.setattr(main_frame.wx, "CallAfter", call_after)
-    assert (MainFrame.show_notice(frame, 7, "Listen lock", "Read me.",
-                                  "Show again") == (False, True))
-    assert built == []
+    assert _show_notice(frame) == (False, True)
+    assert notice.shown == []
 
 
 def _run_modal_loop(until, within=5):
@@ -1366,90 +1365,41 @@ def _run_modal_loop(until, within=5):
 
 @windows_only
 def test_a_notice_nobody_answers_is_cancelled_when_the_asker_gives_up(
-        app, monkeypatch):
-    from ui import main_frame
-    from ui.main_frame import MainFrame
-
+        notice, monkeypatch):
     cancelled = []
 
-    class Dialog:
-        def __init__(self, *_args):
-            pass
+    def nobody_answers():
+        _run_modal_loop(cancelled)
+        return wx.ID_CANCEL
 
-        def SetOKCancelLabels(self, *_labels):
-            pass
-
-        def ShowCheckBox(self, *_args):
-            pass
-
-        def ShowModal(self):
-            _run_modal_loop(cancelled)
-            return wx.ID_CANCEL
-
-        def IsCheckBoxChecked(self):
-            return True
-
-        def Destroy(self):
-            pass
-
-    monkeypatch.setattr(main_frame.wx, "RichMessageDialog", Dialog)
-    monkeypatch.setattr(main_frame.wx, "CallAfter", lambda f, *a: f(*a))
-    monkeypatch.setattr(main_frame.notices, "log_front", lambda _title: None)
+    notice.answer = nobody_answers
     monkeypatch.setattr(main_frame, "_cancel_notice", cancelled.append)
     monkeypatch.setattr(main_frame.peers, "NOTICE_TIMEOUT", 0.05)
-    frame = SimpleNamespace(_hwnd=7)
-    assert (MainFrame.show_notice(frame, 7, "Listen lock", "Read me.",
-                                  "Show again") == (False, True))
+    assert _show_notice(SimpleNamespace(_hwnd=7)) == (False, True)
     assert cancelled == ["Listen lock"]
 
 
 def test_the_lock_ending_withdraws_its_notice(app):
     # Ended by its key while the notice is open, the notice would otherwise
     # stay up with a Start listening that starts nothing.
-    import peers
-
     frame, lock = window()
     frame.transcript.end_quiet = lambda: None
     lock.state(7, peers.LOCK_OFF)
     assert "notice withdrawn" in frame.calls
 
 
-def test_a_withdrawn_notice_is_cancelled_while_open(app, monkeypatch):
-    from types import SimpleNamespace
-
-    from ui import main_frame
-    from ui.main_frame import MainFrame
-
+def test_a_withdrawn_notice_is_cancelled_while_open(notice, monkeypatch):
     cancelled = []
     frame = SimpleNamespace(_hwnd=7, _notice_withdrawn=None)
 
-    class Dialog:
-        def __init__(self, *args):
-            pass
+    def lock_ends():
+        # The lock ends while the notice is open, and the watch sees it.
+        MainFrame.withdraw_notice(frame)
+        _run_modal_loop(cancelled)
+        return wx.ID_CANCEL
 
-        def SetOKCancelLabels(self, *args):
-            pass
-
-        def ShowCheckBox(self, *args):
-            pass
-
-        def ShowModal(self):
-            # The lock ends while the notice is open, and the watch sees it.
-            MainFrame.withdraw_notice(frame)
-            _run_modal_loop(cancelled)
-            return main_frame.wx.ID_CANCEL
-
-        def IsCheckBoxChecked(self):
-            return True
-
-        def Destroy(self):
-            pass
-
-    monkeypatch.setattr(main_frame.wx, "RichMessageDialog", Dialog)
-    monkeypatch.setattr(main_frame.wx, "CallAfter", lambda f, *a: f(*a))
-    monkeypatch.setattr(main_frame.notices, "log_front", lambda _title: None)
+    notice.answer = lock_ends
     monkeypatch.setattr(main_frame.notices, "cancel", cancelled.append)
     monkeypatch.setattr(main_frame, "_NOTICE_WATCH_MS", 10)
-    assert (MainFrame.show_notice(frame, 7, "Listen lock", "Read me.",
-                                  "Show again") == (False, True))
+    assert _show_notice(frame) == (False, True)
     assert cancelled == ["Listen lock"]

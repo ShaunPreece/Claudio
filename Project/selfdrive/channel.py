@@ -33,6 +33,10 @@ NOT_SENT = "not sent"      # Refused before anything was sent.
 
 # The most presses one send_key step may make.
 MOST_PRESSES = 50
+# Added to a repeated key's report when `stop_on` had to give up: pressing on
+# blind could go past the control it was looking for.
+LOST_FOCUS = (" Focus could not be read after the last press, so it stopped "
+              "there. Look before pressing anything else.")
 
 # The parts of a window `describe` can narrow a reading to with `within`.
 SCOPES = ("dialog", "focus")

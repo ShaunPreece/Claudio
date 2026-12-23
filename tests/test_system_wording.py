@@ -18,7 +18,7 @@ WINDOWS_ONLY = ("win/",)
 
 WORDS = re.compile(
     r"\b(PCs?|Windows|File Explorer|notification area|local app data|AppData|"
-    r"Alt\+|Alt F4|NVDA|JAWS|Narrator|Control Shift|Control\+|Control [A-Z]\b|"
+    r"Alt\+|Alt F4|NVDA|JAWS|Narrator|[Cc]ontrol [Ss]hift|Control\+|Control [A-Z]\b|"
     r"Quick access|Start menu|taskbar|winget)")
 
 # (file, word): why the Mac never shows it.

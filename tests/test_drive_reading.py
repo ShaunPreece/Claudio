@@ -55,8 +55,14 @@ def test_an_empty_window_gives_the_systems_own_account():
     assert result.empty and result.text == "Window: Game\nUse see."
 
 
-def test_a_cut_reading_says_where_it_stopped():
-    text = reading.read("Page", ["one", "two"], True, 6000)
-    assert text.startswith("Window: Page\none\ntwo\n(Cut short at 6000")
-    assert reading.read("Page", [], False, 6000, "zebra") == \
+def test_a_cut_reading_says_so():
+    text = reading.read("Page", ["one", "two"], True)
+    assert text.startswith("Window: Page\none\ntwo\n(Cut short, with more")
+    assert reading.read("Page", [], False, "zebra") == \
         "Window: Page\nNo text containing 'zebra'."
+
+
+def test_words_not_found_in_a_cut_reading_may_be_further_on():
+    text = reading.read("Page", [], True, "zebra")
+    assert "'zebra' in the part that was read" in text
+    assert "may be further on" in text

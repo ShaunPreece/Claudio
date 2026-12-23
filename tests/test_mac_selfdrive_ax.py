@@ -146,6 +146,16 @@ def test_a_reading_past_its_limit_says_it_was_cut():
     assert cut and lines == ["line 0", "line 1"]
 
 
+def test_a_reading_that_stops_at_the_walk_limit_says_it_was_cut(monkeypatch):
+    window, _app = _window(*[Element("AXStaticText", AXValue=f"line {n}")
+                             for n in range(10)])
+    # The window itself is the first element walked.
+    monkeypatch.setattr(ax, "_WALK_LIMIT", 11)
+    assert ax.read_text(window)[1] is False
+    monkeypatch.setattr(ax, "_WALK_LIMIT", 10)
+    assert ax.read_text(window, containing="line 9") == ([], True)
+
+
 def test_a_menu_items_key_is_said_with_its_modifiers():
     item = Element("AXMenuItem", AXMenuItemCmdChar="s",
                    AXMenuItemCmdModifiers=1)

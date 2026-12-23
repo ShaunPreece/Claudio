@@ -103,7 +103,7 @@ class VoiceKey:
         return "+".join(names + [self.key])
 
     def press(self):
-        """The action, ready to follow "to talk to Claude"."""
+        """The action, worded to follow "from any app, "."""
         if self.is_double_tap:
             label = self.label()
             return label[0].lower() + label[1:]

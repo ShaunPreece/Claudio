@@ -448,3 +448,149 @@ def test_a_browser_window_is_known_by_the_address_its_page_shows(channel):
         window, NSURL.URLWithString_("http://127.0.0.1:8765/form.html"))
     assert not native._shows_address(
         window, NSURL.URLWithString_("http://127.0.0.1:8765/other.html"))
+
+
+# ---- results that say what happened ------------------------------------------
+
+def test_a_formatted_field_is_not_given_the_text_twice(channel, monkeypatch):
+    """A field that shows the text its own way has taken it: pasting after
+    that would put it in again."""
+    field = Element("AXTextField", settable={"AXSelectedText"}, AXValue="")
+    monkeypatch.setattr(ax.ax, "AXUIElementSetAttributeValue",
+                        lambda e, a, v: e.attrs.update(AXValue="1,234") or 0)
+    assert channel._insert("1234", _focused(monkeypatch, field))
+
+
+def test_a_password_field_is_never_inserted_into(channel, monkeypatch):
+    field = Element("AXTextField", settable={"AXSelectedText"},
+                    AXSubrole="AXSecureTextField", AXValue="")
+    assert not channel._insert("secret", _focused(monkeypatch, field))
+    assert field.done == []
+
+
+@pytest.mark.parametrize("add", [
+    lambda result: native._noted(result, " A note."),
+    lambda result: native._noting_held(result, ["Shift"]),
+])
+def test_a_note_keeps_the_window_that_opened(add):
+    opened = Target("2", "Untitled")
+    result = native.ActionResult(True, native.MOVED, "pressed it.",
+                                 opened=opened)
+    assert add(result).opened is opened
+
+
+def test_a_paste_that_lost_the_clipboard_keeps_the_window_that_opened(
+        channel, monkeypatch):
+    opened = Target("2", "Untitled")
+    monkeypatch.setattr(channel, "_require_front", lambda t: _Window(
+        1, Element("AXApplication"), Element("AXWindow")))
+    monkeypatch.setattr(channel, "_paste", lambda *a: False)
+    monkeypatch.setattr(channel, "_key_verdict", lambda *a, **k:
+                        native.ActionResult(True, native.MOVED, "pasted.",
+                                            opened=opened))
+    monkeypatch.setattr(native.keyboard, "wait_for_modifiers_up", lambda: [])
+    result = channel.type_text(Target("1", "Window"), "two\nlines")
+    assert result.opened is opened and result.warning
+
+
+def _summary(channel, monkeypatch, settable):
+    """A web page's summary, which is opened with Return, and the keys
+    pressed."""
+    summary = Element("AXDisclosureTriangle", settable=settable,
+                      AXTitle="More")
+    target = _aim(channel, monkeypatch, summary)
+    pressed = []
+    monkeypatch.setattr(native, "_SETTLE_FOR", 0)
+    monkeypatch.setattr(channel, "_require_front",
+                        lambda t: channel._windows["1"])
+    monkeypatch.setattr(native.keyboard, "press",
+                        lambda *key: pressed.append(key))
+    monkeypatch.setattr(native.keyboard, "parse_key", lambda key: ([], key))
+    return target, pressed
+
+
+def test_return_is_not_pressed_until_focus_arrives(channel, monkeypatch):
+    target, pressed = _summary(channel, monkeypatch, {"AXFocused"})
+    monkeypatch.setattr(ax.ax, "AXUIElementSetAttributeValue",
+                        lambda e, a, v: ax.ax.kAXErrorSuccess)
+    result = channel.activate(target, 1)
+    assert result.landed is False and "would not take focus" in result.detail
+    assert pressed == []
+
+
+def test_return_is_judged_by_the_window_from_before_it(channel, monkeypatch):
+    target, pressed = _summary(channel, monkeypatch, {"AXFocused"})
+    monkeypatch.setattr(channel, "_witness", lambda w: len(pressed))
+    monkeypatch.setattr(channel, "_verdict", lambda w, before, what: before)
+    assert channel.activate(target, 1) == 0
+    assert pressed == [([], "return")]
+
+
+def _stepping(channel, monkeypatch, step, start=50):
+    """Set a slider whose every step is `step(value, action)` to 70."""
+    slider = Element("AXSlider", actions=("AXIncrement", "AXDecrement"),
+                     AXTitle="Brightness", AXValue=start)
+    monkeypatch.setattr(native, "_SETTLE_FOR", 0)
+    monkeypatch.setattr(ax, "value_text", lambda e: str(e.attrs["AXValue"]))
+
+    def perform(e, action):
+        e.attrs["AXValue"] = step(e.attrs["AXValue"], action)
+        return ax.ax.kAXErrorSuccess
+
+    monkeypatch.setattr(ax.ax, "AXUIElementPerformAction", perform)
+    return channel._step_towards(slider, "slider 'Brightness'", "70")
+
+
+def test_a_slider_that_ignores_its_steps_did_not_move(channel, monkeypatch):
+    result = _stepping(channel, monkeypatch, lambda value, _action: value)
+    assert result.landed is False and "did not move" in result.detail
+
+
+def test_a_slider_stopped_by_the_step_limit_says_so(channel, monkeypatch):
+    result = _stepping(channel, monkeypatch,
+                       lambda value, _action: value + 1, start=-100)
+    assert result.landed and "further to go" in result.detail
+    assert "now shows 0" in result.detail
+
+
+def test_a_slider_that_goes_away_part_way_is_not_a_crash(channel,
+                                                         monkeypatch):
+    result = _stepping(channel, monkeypatch, lambda _value, _action: None)
+    assert result.landed is None and "no longer be read" in result.detail
+
+
+def test_a_slider_already_there_is_not_said_to_move(channel, monkeypatch):
+    result = _stepping(channel, monkeypatch, lambda value, _a: value, start=70)
+    assert result.landed and "already at 70" in result.detail
+
+
+class _Place:
+    def __init__(self, name):
+        self.element = self.name = name
+
+    def changes_from(self, _before):
+        return []
+
+    def describe(self):
+        return self.name
+
+
+def test_stop_on_stops_once_focus_can_no_longer_be_read(channel, monkeypatch):
+    pressed = []
+    places = [_Place("Inbox"), _Place("Drafts"), None]
+    monkeypatch.setattr(channel, "_require_front", lambda t: _Window(
+        1, Element("AXApplication"), Element("AXWindow")))
+    monkeypatch.setattr(native.Focus, "of", lambda app: places[
+        min(len(pressed), len(places) - 1)])
+    monkeypatch.setattr(channel, "_key_verdict", lambda *a, **k:
+                        native.ActionResult(None, native.NO_EVIDENCE, "sent."))
+    monkeypatch.setattr(native.keyboard, "wait_for_modifiers_up", lambda: [])
+    monkeypatch.setattr(native.keyboard, "typed_character", lambda key: None)
+    monkeypatch.setattr(native.keyboard, "parse_key", lambda key: ([], key))
+    monkeypatch.setattr(native.keyboard, "press",
+                        lambda *key: pressed.append(key))
+    result = channel.send_key(Target("1", "Mail"), "down", times=6,
+                              stop_on="Spam")
+    assert len(pressed) == 2
+    assert "could not be read" in result.detail
+    assert "never reached" not in result.detail

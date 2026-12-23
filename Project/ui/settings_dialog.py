@@ -1068,6 +1068,7 @@ class SettingsDialog(ThemedDialog):
         if self._sample_speaker is not None:
             self._sample_speaker.close()
             self._sample_speaker = None
+            self._sample_choice = None
 
     def _on_destroy(self, event):
         # Children's destroy events reach here too.

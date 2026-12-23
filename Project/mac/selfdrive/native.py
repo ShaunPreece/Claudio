@@ -32,6 +32,7 @@ from applog import log as _log
 from mac import main_thread
 from mac.speech_channels import voiceover_on
 from selfdrive.channel import (
+    LOST_FOCUS,
     MOST_PRESSES,
     MOVED,
     NO_CHANGE,
@@ -533,7 +534,7 @@ class NativeChannel(DesktopChannel):
         before = self._witness(window)
         state_before = _own_state(element)
         if ax.read(element, "AXRole") == "AXComboBox":
-            toggled = self._toggle_combo(window, element, naming)
+            toggled = self._toggle_combo(window, element, naming, before)
             if toggled is not None:
                 return toggled
         if press is not None:
@@ -583,14 +584,14 @@ class NativeChannel(DesktopChannel):
                 return changed
         return self._verdict(window, before, what)
 
-    def _toggle_combo(self, window, element, naming):
+    def _toggle_combo(self, window, element, naming, before):
         """Open an AppKit combo box's list, or close it when open. Setting
         AXExpanded is accepted and reads back true while the list stays
         shut, so it opens by its own arrow button, the one way that shows
         the list; the button does not close it again, so closing is by
         AXExpanded. None for a combo box with no button of its own, such as
-        a web page's, which is pressed like anything else."""
-        before = self._witness(window)
+        a web page's, which is pressed like anything else. `before` is the
+        window's witness from before the step."""
         if ax.read(element, "AXExpanded") is True:
             what = f"closed {naming}"
             err = ax.ax.AXUIElementSetAttributeValue(element, "AXExpanded",
@@ -634,16 +635,23 @@ class NativeChannel(DesktopChannel):
     def _open_by_key(self, target, element, naming):
         """A web page's summary, which offers no press and whose expanded
         state cannot be set: focused, then opened or closed with Return, as
-        the user would. Posted input, so the target must be in front."""
+        the user would. Posted input, so the target must be in front, and
+        focus must have arrived: Return goes to whatever has it, and can
+        submit a form."""
         window = self._require_front(target)
-        before = _own_state(element)
-        ax.ax.AXUIElementSetAttributeValue(element, "AXFocused", True)
+        focused = self._focus_in(element, naming)
+        if not focused.landed:
+            return focused
+        # Read once focus is there, so its move is not taken for the key's
+        # doing.
+        before = self._witness(window)
+        state_before = _own_state(element)
         keyboard.press(*keyboard.parse_key("return"))
         what = f"pressed Return on {naming}"
         _log(f"activate: {what}")
-        changed = self._state_changed(element, "AXDisclosureTriangle", before,
-                                      what, wait=True)
-        return changed or self._verdict(window, self._witness(window), what)
+        changed = self._state_changed(element, "AXDisclosureTriangle",
+                                      state_before, what, wait=True)
+        return changed or self._verdict(window, before, what)
 
     @staticmethod
     def _focus_in(element, naming):
@@ -771,19 +779,21 @@ class NativeChannel(DesktopChannel):
         """Move a slider or a stepper by its increment and decrement
         actions, as VoiceOver moves it: a slider a web page draws itself
         takes AXValue and ignores it, and a stepper's value cannot be set.
-        Stepped towards `text` until it reaches or passes it, or stops
-        moving. None when `text` is not a number or it offers no steps."""
+        Stepped towards `text` until it reaches or passes it, stops moving,
+        or has taken `_MOST_STEPS`. None when `text` is not a number or it
+        offers no steps."""
         try:
             wanted = float(text)
         except ValueError:
             return None
-        offered = _actions(element)
-        if not {"AXIncrement", "AXDecrement"} <= offered or not isinstance(
-                ax.read(element, "AXValue"), (int, float)):
+        now = ax.read(element, "AXValue")
+        if (not {"AXIncrement", "AXDecrement"} <= _actions(element)
+                or not isinstance(now, (int, float))):
             return None
+        start = now
+        more = False
         for _ in range(_MOST_STEPS):
-            now = ax.read(element, "AXValue")
-            if not isinstance(now, (int, float)) or now == wanted:
+            if now == wanted:
                 break
             action = "AXIncrement" if now < wanted else "AXDecrement"
             ax.ax.AXUIElementPerformAction(element, action)
@@ -793,12 +803,35 @@ class NativeChannel(DesktopChannel):
                     break
                 time.sleep(_SETTLE_POLL)
             after = ax.read(element, "AXValue")
-            if after == now or (after - wanted) * (now - wanted) < 0:
+            if not isinstance(after, (int, float)):
+                what = f"moved {naming} by its steps"
+                return ActionResult(
+                    None, NO_EVIDENCE,
+                    f"{what}, but its value can no longer be read, so there "
+                    f"is no telling where it is.", action=what)
+            stuck = after == now
+            passed = (after - wanted) * (now - wanted) < 0
+            now = after
+            if stuck or passed:
                 break
+        else:
+            more = now != wanted
         shown = ax.value_text(element)
-        if shown == text or ax.read(element, "AXValue") == wanted:
-            return ActionResult(True, MOVED, f"moved {naming} to {shown} by "
-                                             f"its steps.")
+        if shown == text or now == wanted:
+            return ActionResult(
+                True, MOVED,
+                f"{naming} is already at {shown}." if now == start
+                else f"moved {naming} to {shown} by its steps.")
+        if now == start:
+            return ActionResult(
+                False, NO_CHANGE,
+                f"{naming} did not move by its steps: it still shows {shown}.")
+        if more:
+            return ActionResult(
+                True, MOVED,
+                f"moved {naming} {_MOST_STEPS} steps towards {text}, the most "
+                f"taken at once, and it has further to go: it now shows "
+                f"{shown}. Set it again to carry on.")
         return ActionResult(
             True, MOVED, f"moved {naming} by its steps as near to {text} as "
                          f"they go: it now shows {shown}.")
@@ -887,7 +920,7 @@ class NativeChannel(DesktopChannel):
 
         focus = focus_before
         pressed = 0
-        reached = stuck = False
+        reached = stuck = lost = False
         while pressed < times:
             press()
             pressed += 1
@@ -897,6 +930,9 @@ class NativeChannel(DesktopChannel):
             after = self._settled_focus(window.app, focus)
             if after is None:
                 focus = None
+                if wanted:
+                    lost = True
+                    break
                 continue
             if wanted and wanted in after.name.lower():
                 reached = True
@@ -914,7 +950,9 @@ class NativeChannel(DesktopChannel):
         result = self._key_verdict(window, before, focus_before, what,
                                    after=focus)
         note = ""
-        if wanted and not reached:
+        if lost:
+            note = LOST_FOCUS
+        elif wanted and not reached:
             note = f" Focus never reached anything called '{stop_on}'."
         if stuck:
             note += " The last press did not move focus, so it stopped there."
@@ -959,27 +997,32 @@ class NativeChannel(DesktopChannel):
             "on the clipboard, so the user's own clipboard was not put back.",
             action=result.action,
             warning="Something was copied while Self Drive was pasting, so "
-                    "what you had copied before was not put back.")
+                    "what you had copied before was not put back.",
+            opened=result.opened)
 
     @staticmethod
     def _insert(text, app):
         """Put `text` in at the caret of the focused field, replacing any
-        selection, through its AXSelectedText, and say whether the field now
-        shows it. A field that accepts the write and shows nothing new, as
-        some web fields do, is reported as not taking it."""
+        selection, through its AXSelectedText, and say whether the field
+        took it. A field that accepts the write and does not change, as some
+        web fields do, is reported as not taking it.
+
+        ANY CHANGE IS THE FIELD TAKING IT: a formatted field shows the text
+        differently, and pasting after that puts it in twice. A password
+        field never shows a change, so it is never inserted into."""
         element = ax.read(app, "AXFocusedUIElement")
-        if element is None or not _settable(element, "AXSelectedText"):
+        if (element is None or ax._secure(element)
+                or not _settable(element, "AXSelectedText")):
             return False
-        before = ax.value_text(element)
+        before = Focus(element)
         err = ax.ax.AXUIElementSetAttributeValue(element, "AXSelectedText",
                                                  text)
         deadline = time.monotonic() + _PASTE_WAIT
         while time.monotonic() < deadline:
-            now = ax.value_text(element)
-            if now != before and text in (now or ""):
+            if Focus(element).changes_from(before):
                 return True
             time.sleep(_FOCUS_POLL)
-        _log(f"typing: the field did not show inserted text, error {err}")
+        _log(f"typing: the field did not take inserted text, error {err}")
         return False
 
     @staticmethod
@@ -1230,7 +1273,8 @@ def _noted(result, note):
     if not note:
         return result
     return ActionResult(result.landed, result.evidence, result.detail + note,
-                        action=result.action, warning=result.warning)
+                        action=result.action, warning=result.warning,
+                        opened=result.opened)
 
 
 def _noting_held(result, held):

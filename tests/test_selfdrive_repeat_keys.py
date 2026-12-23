@@ -5,7 +5,8 @@
   - STOP_ON STOPS THE MOMENT FOCUS REACHES THE ITEM, so the count can be a
     ceiling rather than a guess.
   - A PRESS THAT NO LONGER MOVES FOCUS ENDS IT: the end of a list.
-  - STOP_ON NEEDS FOCUS TO BE READABLE, and with none nothing is sent.
+  - STOP_ON NEEDS FOCUS TO BE READABLE: with none nothing is sent, and once
+    it can no longer be read no more presses are.
 """
 
 import pytest
@@ -77,6 +78,22 @@ def test_stop_on_with_no_readable_focus_sends_nothing(keyboard):
     with pytest.raises(ChannelError, match="exact number"):
         channel.send_key(TARGET, "down", times=6, stop_on="Spam")
     assert sent == []
+
+
+def test_stop_on_stops_once_focus_can_no_longer_be_read(keyboard):
+    channel, sent, focus = keyboard
+    focus[:] = [place("Inbox"), place("Drafts"), None]
+    result = channel.send_key(TARGET, "down", times=6, stop_on="Spam")
+    assert len(sent) == 2
+    assert "could not be read" in result.detail
+    assert "never reached" not in result.detail
+
+
+def test_an_exact_count_is_sent_though_focus_cannot_be_read(keyboard):
+    channel, sent, focus = keyboard
+    focus[:] = [place("Inbox"), None]
+    channel.send_key(TARGET, "down", times=4)
+    assert len(sent) == 4
 
 
 def test_a_single_press_is_one_batch(keyboard):

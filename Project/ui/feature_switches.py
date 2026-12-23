@@ -104,10 +104,9 @@ def set_up_voice(parent, assistant_on, voice_input, voice, model, key,
                      "typed it.")
     if new_assistant:
         lines.append(f"The Voice Assistant starts when you press "
-                     f"Continue. Then, when a Claudio window is not in "
-                     f"front, {key.press()} "
-                     f"to talk to Claude, and {key.again()} when you "
-                     "have finished.")
+                     f"Continue. Then, from any app, {key.press()}, start "
+                     "with Hey Claudio, as in \"Hey Claudio, what time is "
+                     f"it?\", and {key.again()} when you have finished.")
     natural = (new_assistant
                and kokoro.voice_from_setting(voice) is not None)
     outcome = voice_setup.run(parent, natural, model, " ".join(lines))

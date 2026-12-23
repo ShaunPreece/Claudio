@@ -62,6 +62,17 @@ Renamed to its version when that version is built.
 - Fixed: Try again, after a voice download that failed part way, gives the
   size and progress of what is still to come rather than of the whole
   download.
+- Fixed: Play sample, in App settings, works again after you remove the
+  natural voice's files. It used to stay silent until you closed App settings.
+- Fixed: Escape closes the setup summary when Claudio has to be reopened
+  before it can use Claude Code. It used to do nothing.
+- Fixed: switching on the Voice Assistant now tells you to start with Hey
+  Claudio. Without it, what you say goes to the project you have open.
+- Fixed: the user guide's advice on answering an approval by voice no longer
+  has part of a sentence missing.
+- Fixed: Self Drive stops pressing a key when it can no longer tell where
+  focus is and was looking for a particular control. It used to carry on
+  pressing without looking.
 
 ## Mac, not yet released
 

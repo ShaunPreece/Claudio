@@ -172,8 +172,9 @@ class SetupRecord(Answers):
 
 class SummaryDialog(ThemedDialog):
     """The end of setup, read in full as it opens. Ends wx.ID_OK for Start
-    Claudio (Close after an install that needs a restart), wx.ID_CANCEL for
-    Escape or the title bar."""
+    Claudio, wx.ID_CANCEL for Close, Escape or the title bar. After an
+    install that needs a restart Close is the only button, and every way out
+    ends wx.ID_OK."""
 
     def __init__(self, parent, record, before_start=None):
         """`before_start(done)`, when given, runs on Start Claudio, and the
@@ -203,7 +204,8 @@ class SummaryDialog(ThemedDialog):
         self.SetSizer(sizer)
         sizer.SetSizeHints(self)
         self.CentreOnParent()
-        self.SetEscapeId(wx.ID_CANCEL)
+        # An id no button has leaves Escape doing nothing.
+        self.SetEscapeId(wx.ID_OK if record.restart else wx.ID_CANCEL)
 
     def _start(self, _event):
         if not self._starting:

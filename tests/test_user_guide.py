@@ -30,6 +30,15 @@ def test_each_system_sees_its_own_lines_without_their_marks():
             == "Both.\n  Only the Mac, Command+E on this Mac.")
 
 
+def test_a_sentence_both_systems_share_is_whole_on_each():
+    for system in ("Windows", "Mac"):
+        guide = " ".join(user_guide_dialog.for_system(
+            user_guide_dialog.GUIDE_TEXT, system).split())
+        assert ("with Y, N or A. A question waiting takes your answer "
+                "wherever you are, even with a Claudio window in front."
+                in guide)
+
+
 def test_neither_guide_keeps_a_mark_or_the_other_systems_words():
     from ui.user_guide_dialog import GUIDE_TEXT, for_system
 

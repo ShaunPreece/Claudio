@@ -80,7 +80,7 @@ def _text(channel, target, field):
 def _press(element, *names):
     """Press the first descendant button or menu item called one of
     `names`, returning whether one was found."""
-    for found in ax._walk_all(element, limit=3000):
+    for found in ax.walk_all(element, limit=3000):
         if ax.read(found, "AXRole") in ("AXButton", "AXMenuItem") and \
                 ax.name_of(found) in names:
             ax.ax.AXUIElementPerformAction(found, "AXPress")
@@ -152,7 +152,7 @@ def main():
         left, top, width, height = ax.frame(window.element)
         print("  vertical bar at the start:", [
             round(ax.read(bar, "AXValue"), 3)
-            for bar in ax._walk_all(window.element, limit=2000)
+            for bar in ax.walk_all(window.element, limit=2000)
             if ax.read(bar, "AXRole") == "AXScrollBar"
             and ax.read(bar, "AXOrientation") == "AXVerticalOrientation"])
         _say("click", channel.click(edit, int(width / 2), int(height / 2)))
@@ -163,7 +163,7 @@ def main():
             # natural scrolling setting.
             print("  vertical bar:", [
                 round(ax.read(bar, "AXValue"), 3)
-                for bar in ax._walk_all(window.element, limit=2000)
+                for bar in ax.walk_all(window.element, limit=2000)
                 if ax.read(bar, "AXRole") == "AXScrollBar"
                 and ax.read(bar, "AXOrientation") == "AXVerticalOrientation"])
         _say("drag", channel.drag(edit, 40, 120, 200, 200))

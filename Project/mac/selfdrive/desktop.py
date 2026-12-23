@@ -264,8 +264,7 @@ class DesktopChannel(Channel):
             lines, cut = ax.read_text(window.element, containing)
         except ax.AxError as exc:
             raise ChannelError(f"Could not read the window: {exc}")
-        return reading.read(self.title_of(target), lines, cut,
-                            ax.WINDOW_TEXT_LIMIT, containing)
+        return reading.read(self.title_of(target), lines, cut, containing)
 
     def lines(self, target, containing=None):
         window = self._window(target)

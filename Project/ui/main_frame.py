@@ -2795,8 +2795,8 @@ class MainFrame(wx.Frame):
         settings.SPEAK_RESPONSES.save(self._speak_responses)
         self.transcript.announce(
             "Speaking responses is on." if self._speak_responses
-            else "Speaking responses is off. Press control shift S to turn it "
-                 "back on."
+            else f"Speaking responses is off. Press {SHORTCUT_KEY} Shift S to "
+                 "turn it back on."
         )
 
     def _on_toggle_sound(self, _event=None):

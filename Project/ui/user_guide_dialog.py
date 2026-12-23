@@ -247,7 +247,8 @@ _VOICE = f"""\
   When Claude needs your approval for a tool, it asks out loud: press the
   voice key and say yes, no or always, or press
   [Windows] Control+Windows+Shift with Y, N or A.
-  [Mac] Control+Command+Shift with Y, N or A. A question waiting takes your answer wherever you are, even with a
+  [Mac] Control+Command+Shift with Y, N or A.
+  A question waiting takes your answer wherever you are, even with a
   Claudio window in front. Always means yes to that tool for the rest of the
   conversation; for a command, it switches the conversation to Auto mode,
   where Claude Code still stops a risky command, and the next conversation

@@ -28,6 +28,7 @@ import win32process
 from applog import log as _log
 from selfdrive import keys
 from selfdrive.channel import (
+    LOST_FOCUS,
     MOST_PRESSES,
     MOVED,
     NO_CHANGE,
@@ -1354,8 +1355,9 @@ class NativeChannel(DesktopChannel):
                           quick_nav=False):
         """Press, then wait for focus to settle before the next press: a list
         that is still moving takes the next arrow from where it was. Stops
-        early on reaching `stop_on`, or when a press no longer moves focus,
-        which is the end of a list.
+        early on reaching `stop_on`, when focus can no longer be read to look
+        for it, or when a press no longer moves focus, which is the end of a
+        list.
 
         A quick navigation key is pressed every time: in a document it moves
         the screen reader's cursor and leaves focus where it is, so focus
@@ -1363,7 +1365,7 @@ class NativeChannel(DesktopChannel):
         wanted = (stop_on or "").strip().lower()
         focus = focus_before
         pressed = 0
-        reached = stuck = False
+        reached = stuck = lost = False
         while pressed < times:
             _send_press(batches)
             pressed += 1
@@ -1373,6 +1375,9 @@ class NativeChannel(DesktopChannel):
             after = self._settled_focus(focus)
             if after is None:
                 focus = None
+                if wanted:
+                    lost = True
+                    break
                 continue
             if wanted and after.is_called(wanted):
                 reached = True
@@ -1389,7 +1394,9 @@ class NativeChannel(DesktopChannel):
                                    after=focus, reader_may_take=reader_may_take,
                                    quick_nav=quick_nav, still=still)
         note = ""
-        if wanted and not reached:
+        if lost:
+            note = LOST_FOCUS
+        elif wanted and not reached:
             note = f" Focus never reached anything called '{stop_on}'."
         if stuck:
             note += " The last press did not move focus, so it stopped there."

@@ -594,7 +594,8 @@ def _line_for(element):
 
 def read_text(window, containing=None, limit=WINDOW_TEXT_LIMIT):
     """The words in the window, as (lines, cut), `cut` True when the reading
-    stopped at `limit` characters with more to come.
+    stopped with more to come: at `limit` characters, or at `_WALK_LIMIT`
+    elements.
 
     A LINK AND THE TEXT INSIDE IT ARE ONE LINE: a web link's words are a
     static text child repeating its name, so a line that repeats the name
@@ -605,7 +606,10 @@ def read_text(window, containing=None, limit=WINDOW_TEXT_LIMIT):
     lines = []
     size = 0
     previous = None
-    for element in walk_all(window):
+    # One past the limit, so reaching it shows there was more.
+    for walked, element in enumerate(walk_all(window, _WALK_LIMIT + 1)):
+        if walked == _WALK_LIMIT:
+            return lines, True
         line, name = _line_for(element)
         if not line or line == previous:
             continue
@@ -632,9 +636,11 @@ def describe_whole(element):
     if value:
         lines.append(f"Value: {value[:CONTROL_TEXT_LIMIT]}")
     if role == "AXWebArea":
-        text, _cut = read_text(element, limit=CONTROL_TEXT_LIMIT)
+        text, cut = read_text(element, limit=CONTROL_TEXT_LIMIT)
         if text:
             lines.append("Text: " + "\n".join(text))
+        if cut:
+            lines.append("(Cut short, with more to come.)")
     if len(lines) == 1:
         lines.append("It holds no text beyond its name.")
     return "\n".join(lines)

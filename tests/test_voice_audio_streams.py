@@ -2,6 +2,7 @@
 devices change, moving the streams that can move and waiting for those
 that cannot."""
 
+import queue
 import sys
 import threading
 import time
@@ -249,7 +250,7 @@ def test_a_stalled_lock_microphone_that_moves_is_not_lost(monkeypatch):
     lost = []
     mic = recorder.OpenMic(SimpleNamespace(feed=lambda block: []),
                            lambda: None, lambda _s: None, lost.append)
-    mic._blocks = __import__("queue").Queue()
+    mic._blocks = queue.Queue()
     started = time.monotonic()
     mic._run()
     # Lost only at the second stall, the first having moved.
