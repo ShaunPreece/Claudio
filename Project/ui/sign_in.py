@@ -55,10 +55,10 @@ def start_background():
         background.start_for_window()
 
 
-def account_intro(status):
-    """(intro, way out) for the Sign in window, from `claude auth status`
-    data, when somebody is signed in; None when nobody is, or it cannot be
-    told, for the caller's own words.
+def account_opening(status):
+    """The Sign in window's `Opening`, from `claude auth status` data, when
+    somebody is signed in; None when nobody is, or it cannot be told, for the
+    caller's own words.
 
     A FREE LOGIN IS NOT OFFERED AS ONE TO KEEP. Claude Code reports it as
     signed in, and it fails only once Claude Code is used."""
@@ -67,24 +67,26 @@ def account_intro(status):
     email = status.get("email")
     who = f" as {email}" if email else ""
     if updater.on_free_plan(status):
-        return (f"You are signed in{who}. {sign_in_dialog.FREE_PLAN_WORDS} "
-                "To sign in with a different account now, press Continue. "
-                "Otherwise press Later.", "&Later")
+        return sign_in_dialog.Opening(
+            f"You are signed in{who}. {sign_in_dialog.FREE_PLAN_WORDS} "
+            "To sign in with a different account now, press Continue. "
+            "Otherwise press Later.", "&Later")
     plan = account_info_dialog.plan_label(status)
     on = f", on the {plan} plan" if plan else ""
-    return (f"You are signed in{who}{on}. To switch to a different Claude "
-            "account, press Continue. Otherwise press Keep this account.",
-            "&Keep this account")
+    return sign_in_dialog.Opening(
+        f"You are signed in{who}{on}. Do you want to keep using this "
+        "account?\n\nTo use a different one, press Switch account. Your "
+        "browser opens at the Claude sign-in page.",
+        "&Keep this account", keeping=True)
 
 
-def sign_in(parent, after_success, intro="", cancel_label="Cancel", cwd=None):
+def sign_in(parent, after_success, opening, cwd=None):
     """Sign in inside Claudio, opening the terminal if the user chooses it or
     the in-app sign-in fails and they accept it. Returns (outcome, account,
     terminal sentence): `account` is as `sign_in_dialog.sign_in` gives it,
     and the sentence says what happened to the terminal, empty unless one was
     asked for."""
-    outcome, account = sign_in_dialog.sign_in(parent, after_success, intro,
-                                              cancel_label)
+    outcome, account = sign_in_dialog.sign_in(parent, after_success, opening)
     said = ""
     if outcome == sign_in_dialog.TERMINAL:
         said = open_login_terminal(cwd, TERMINAL_LOGIN)
@@ -136,14 +138,14 @@ class SignIn:
         if not frame:
             return
         frame.show_state()
-        intro, cancel_label = account_intro(status) or ("", "Cancel")
+        opening = account_opening(status) or sign_in_dialog.Opening()
         # A conversation in progress is kept: it would be lost to a restart,
         # so the user is told how to move onto the new login instead.
         keep = frame.conversation_in_progress()
         outcome, _account, said = sign_in(
             frame,
             f"Start a new conversation, with {SHORTCUT_KEY}+N, to use this account."
-            if keep else "", intro, cancel_label, cwd=frame.cwd)
+            if keep else "", opening, cwd=frame.cwd)
         if said:
             frame.notify(said, "Sign in")
         if outcome == sign_in_dialog.SIGNED_IN and not keep and frame.engine:

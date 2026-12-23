@@ -20,9 +20,13 @@ from ui import sign_in, sign_in_dialog  # noqa: E402
 
 
 @pytest.fixture
-def dialog(app, monkeypatch):
-    made = sign_in_dialog._WaitingDialog(None, "You are not signed in.",
-                                         "&Later")
+def opening():
+    return sign_in_dialog.Opening("You are not signed in.", "&Later")
+
+
+@pytest.fixture
+def dialog(app, monkeypatch, opening):
+    made = sign_in_dialog._WaitingDialog(None, opening)
     made.started = []
     monkeypatch.setattr(made.login, "start",
                         lambda: made.started.append(True))
@@ -67,6 +71,39 @@ def test_after_continue_the_two_kinds_of_help(dialog):
     assert tab_stops(dialog) == [dialog.continue_btn, dialog.code_btn,
                                  dialog.no_browser_btn, dialog.cancel_btn]
     assert dialog.cancel_btn.GetLabel() == "Cancel"
+
+
+def _text(dialog):
+    return " ".join(" ".join(w.GetLabel() for w in dialog.GetChildren()
+                             if isinstance(w, wx.StaticText)).split())
+
+
+_KEEPING = sign_in.account_opening(
+    {"loggedIn": True, "email": "a@b.c", "subscriptionType": "pro"})
+
+
+@pytest.mark.parametrize("opening", [_KEEPING])
+def test_a_working_account_is_a_question_answered_by_keep(dialog):
+    assert dialog.GetTitle() == "Your Claude account"
+    assert tab_stops(dialog) == [dialog.cancel_btn, dialog.continue_btn,
+                                 dialog.terminal_btn]
+    assert dialog.cancel_btn.GetLabel() == "&Keep this account"
+    assert dialog.GetDefaultItem() == dialog.cancel_btn
+    # Only what the question needs: no plans, codes or approving.
+    assert _text(dialog) == " ".join(_KEEPING.intro.split())
+
+
+@pytest.mark.parametrize("opening", [_KEEPING])
+def test_switching_account_becomes_the_same_wait_as_signing_in(dialog):
+    dialog._on_continue(None)
+    assert dialog.started == [True]
+    assert dialog.GetTitle() == "Sign in to Claude"
+    assert tab_stops(dialog) == [dialog.continue_btn, dialog.code_btn,
+                                 dialog.no_browser_btn, dialog.cancel_btn]
+    assert dialog.GetDefaultItem() == dialog.continue_btn
+    assert dialog.cancel_btn.GetLabel() == "Cancel"
+    assert "keep using" not in _text(dialog)
+    assert sign_in_dialog._HELP in _text(dialog)
 
 
 @pytest.fixture
@@ -270,9 +307,7 @@ def test_the_page_is_not_opened_over_a_code_dialog(unseen, monkeypatch):
 
 
 def test_the_paid_plan_is_said_before_continue(dialog):
-    text = " ".join(w.GetLabel() for w in dialog.GetChildren()
-                    if isinstance(w, wx.StaticText))
-    assert "free Claude account cannot sign in" in " ".join(text.split())
+    assert "free Claude account cannot sign in" in _text(dialog)
 
 
 @pytest.fixture
@@ -347,7 +382,7 @@ def test_how_the_window_ended_is_logged_without_any_login(app, monkeypatch):
         return wx.ID_CANCEL
 
     monkeypatch.setattr(sign_in_dialog._WaitingDialog, "ShowModal", show)
-    assert sign_in_dialog.sign_in(None, cancel_label="&Keep this account") == (
+    assert sign_in_dialog.sign_in(None, opening=_KEEPING) == (
         sign_in_dialog.CANCELLED, None)
     assert logged == ["sign-in window opened (Keep this account)",
                       "outcome: cancelled"]

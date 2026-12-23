@@ -355,7 +355,8 @@ not done.
    your browser. If signing in inside
    Claudio does not work, it offers a terminal instead, which signs you in the
    same way. If you are already signed in, Claudio simply asks whether you want
-   to switch accounts.
+   to keep using that account: press Keep this account, or Switch account to
+   sign in with a different one.
 
 3. Where to keep your projects. A project is a folder for one piece of work,
    holding the files Claude reads and writes for it, and every project goes

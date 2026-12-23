@@ -301,15 +301,15 @@ def test_the_plan_is_read_from_the_account(status, free, plan):
 
 def test_the_sign_in_window_opens_with_the_account_and_its_plan():
     """The same words in setup and in Log in or change account."""
-    free_intro, free_way_out = sign_in.account_intro(_FREE)
-    assert "free Claude plan" in free_intro
-    assert free_way_out == "&Later"
-    team_intro, team_way_out = sign_in.account_intro(
+    free = sign_in.account_opening(_FREE)
+    assert "free Claude plan" in free.intro
+    assert free.way_out == "&Later" and not free.keeping
+    team = sign_in.account_opening(
         {"loggedIn": True, "email": "a@b.c", "subscriptionType": "team"})
-    assert "signed in as a@b.c, on the Team plan" in team_intro
-    assert team_way_out == "&Keep this account"
-    assert sign_in.account_intro({"loggedIn": False}) is None
-    assert sign_in.account_intro(None) is None
+    assert "signed in as a@b.c, on the Team plan" in team.intro
+    assert team.way_out == "&Keep this account" and team.keeping
+    assert sign_in.account_opening({"loggedIn": False}) is None
+    assert sign_in.account_opening(None) is None
 
 
 def test_the_assistant_line_says_how_to_reach_it(monkeypatch):

@@ -375,15 +375,16 @@ class WelcomeWindow(ThemedDialog):
         email = status.get("email") if isinstance(status, dict) else None
         free = updater.on_free_plan(status)
         # The sign-in dialog is the question: it explains, and nothing starts
-        # until Continue, so a message box asking first would ask twice.
-        intro, cancel_label = sign_in.account_intro(status) or (
+        # until Continue or Switch account, so a message box asking first
+        # would ask twice.
+        opening = sign_in.account_opening(status) or sign_in_dialog.Opening(
             "You are not signed in to a Claude account yet. Press Continue "
             "to sign in now, or Later to do it from the Claude menu another "
             "time.", "&Later")
         after = ("Next, choose where your projects are kept."
                  if not settings.PROJECTS_ROOT.get() else "")
         outcome, account, said = sign_in.sign_in(
-            self, after, intro, cancel_label, cwd=os.path.expanduser("~"))
+            self, after, opening, cwd=os.path.expanduser("~"))
         settings.SIGN_IN_OFFERED.save(True)
         self._record_sign_in(outcome, account, said, logged_in, email, free)
         wx.CallAfter(self._advance)

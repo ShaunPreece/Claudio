@@ -25,6 +25,7 @@ showing a code to paste: an extra step, so only the last resort.
 import os
 import threading
 import time
+from typing import NamedTuple
 
 import wx
 
@@ -63,6 +64,27 @@ _BROWSER_POLL = 0.2
 _REPLY_SETTLE_MS = 1000
 
 _WAITING = "Waiting for you to sign in in your browser. Press to return to it"
+
+_TITLE = "Sign in to Claude"
+
+_COMES_BACK = ("Claudio comes back to the front by itself once you are signed "
+               "in.")
+_HELP = ("If the website shows a code instead, or the browser does not open, "
+         "come back here: there is a button for each.")
+
+
+class Opening(NamedTuple):
+    """How the first dialog opens: `intro` comes ahead of what will happen,
+    and `way_out` names the button that leaves without signing in.
+
+    `keeping` is for somebody already signed in with an account that works.
+    The dialog then asks `intro` alone, as a question, with the way out first
+    and the default: opened on Continue under text about signing in, it reads
+    as a demand to sign in again."""
+    intro: str = ""
+    way_out: str = "Cancel"
+    keeping: bool = False
+
 
 # Said wherever a login turns out to be on the free plan (`updater.on_free_plan`),
 # which signs in like any other and fails only when Claude Code is used.
@@ -111,9 +133,11 @@ class _WaitingDialog(ThemedDialog):
     off after a word.
     """
 
-    def __init__(self, parent, intro="", cancel_label="Cancel"):
-        super().__init__(parent, title="Sign in to Claude",
+    def __init__(self, parent, opening=Opening()):
+        super().__init__(parent, title=("Your Claude account"
+                                        if opening.keeping else _TITLE),
                          style=wx.DEFAULT_DIALOG_STYLE)
+        self._keeping = opening.keeping
         self.outcome = None
         self.reason = ""
         self.account = None
@@ -121,25 +145,28 @@ class _WaitingDialog(ThemedDialog):
         # Every control straight on the dialog, no wx.Panel: see
         # `add_paragraphs`.
         outer = wx.BoxSizer(wx.VERTICAL)
-        add_paragraphs(self, outer, (
-            (f"{intro}\n\n" if intro else "")
+        add_paragraphs(self, outer, opening.intro if opening.keeping else (
+            (f"{opening.intro}\n\n" if opening.intro else "")
             + "Claude Code needs a paid Claude plan: Pro, Max, Team or "
             "Enterprise. A free Claude account cannot sign in to it. To use "
             "an Anthropic Console account, which is billed by use, choose Use "
             "a terminal instead.\n\n"
             "When you press Continue, your browser opens at the Claude "
-            "sign-in page. Sign in there and approve access. Claudio comes "
-            "back to the front by itself once you are signed in.\n\n"
-            "If the website shows a code instead, or the browser does not "
-            "open, come back here: there is a button for each."
+            f"sign-in page. Sign in there and approve access. {_COMES_BACK}"
+            f"\n\n{_HELP}"
         ), wrap_dip=_WRAP_DIP, border=10)
+        self._paragraphs = list(self.GetChildren())
 
         # TAB ORDER IS CREATION ORDER, so controls are made in the order they
         # are used. Only what the current stage needs is shown: before
         # Continue, Continue and the terminal; after it, the two ways a sign-in
         # can need help, each of which opens the code dialog.
         row = wx.BoxSizer(wx.HORIZONTAL)
-        self.continue_btn = wx.Button(self, label="C&ontinue")
+        if opening.keeping:
+            self.cancel_btn = wx.Button(self, wx.ID_CANCEL, opening.way_out)
+            row.Add(self.cancel_btn, 0, wx.ALL, 5)
+        self.continue_btn = wx.Button(
+            self, label="&Switch account" if opening.keeping else "C&ontinue")
         self.continue_btn.Bind(wx.EVT_BUTTON, self._on_continue)
         self.terminal_btn = wx.Button(self, label="Use a &terminal instead")
         self.terminal_btn.Bind(wx.EVT_BUTTON, self._on_terminal)
@@ -153,8 +180,9 @@ class _WaitingDialog(ThemedDialog):
             row.Add(button, 0, wx.ALL, 5)
         outer.Add(row, 0, wx.ALL, 5)
 
-        self.cancel_btn = wx.Button(self, wx.ID_CANCEL, cancel_label)
-        outer.Add(self.cancel_btn, 0, wx.ALIGN_RIGHT | wx.ALL, 10)
+        if not opening.keeping:
+            self.cancel_btn = wx.Button(self, wx.ID_CANCEL, opening.way_out)
+            outer.Add(self.cancel_btn, 0, wx.ALIGN_RIGHT | wx.ALL, 10)
 
         for hidden in (self.code_btn, self.no_browser_btn):
             hidden.Hide()
@@ -167,7 +195,8 @@ class _WaitingDialog(ThemedDialog):
         # login rather than leave it running unseen.
         self.Bind(wx.EVT_BUTTON, self._on_cancel, id=wx.ID_CANCEL)
         self.Bind(wx.EVT_CLOSE, self._on_cancel)
-        self.continue_btn.SetDefault()
+        (self.cancel_btn if opening.keeping
+         else self.continue_btn).SetDefault()
 
         self.login = login.Login(on_change=lambda: wx.CallAfter(self._changed))
         self._begun = False
@@ -196,6 +225,8 @@ class _WaitingDialog(ThemedDialog):
         self.terminal_btn.Hide()
         self.code_btn.Show()
         self.no_browser_btn.Show()
+        if self._keeping:
+            self._stop_asking()
         # "Later" or "Keep this account" no longer fits once it has begun.
         self.cancel_btn.SetLabel("Cancel")
         self._relayout()
@@ -220,6 +251,20 @@ class _WaitingDialog(ThemedDialog):
         threading.Thread(target=self._watch_for_browser,
                          args=(browser, before), name="signin-browser",
                          daemon=True).start()
+
+    def _stop_asking(self):
+        """From the question about keeping the account to the waiting stage
+        every sign-in has: its title, text, default and button order."""
+        self.SetTitle(_TITLE)
+        for static, text in zip(self._paragraphs, (
+                "Sign in in your browser and approve access. " + _COMES_BACK,
+                _HELP), strict=True):
+            set_wrapped(static, text, self.FromDIP(_WRAP_DIP))
+        self.continue_btn.SetDefault()
+        outer = self.GetSizer()
+        self.cancel_btn.GetContainingSizer().Detach(self.cancel_btn)
+        outer.Add(self.cancel_btn, 0, wx.ALIGN_RIGHT | wx.ALL, 10)
+        self.cancel_btn.MoveAfterInTabOrder(self.no_browser_btn)
 
     def _watch_for_browser(self, browser, before):
         """Note the browser window that takes the foreground after the login
@@ -549,19 +594,17 @@ def _bring_forward(window):
                    f"{exc}")
 
 
-def sign_in(parent, after_success="", intro="", cancel_label="Cancel"):
+def sign_in(parent, after_success="", opening=Opening()):
     """Sign in inside Claudio. Returns (outcome, account).
 
     outcome is SIGNED_IN (account is `claude auth status` data), TERMINAL (the
     user chose the terminal, which the caller opens), CANCELLED or FAILED.
-    `intro` opens the first dialog, ahead of what will happen; `cancel_label`
-    names its way out ("Later" in first-run setup). `after_success` is added
-    to the success message, for what happens next.
+    `after_success` is added to the success message, for what happens next.
     """
     # Every way the window ends is logged, so a log with no login output in
     # it still says whether Continue was ever pressed.
-    login.log(f"sign-in window opened ({cancel_label.replace('&', '')})")
-    waiting = _WaitingDialog(parent, intro, cancel_label)
+    login.log(f"sign-in window opened ({opening.way_out.replace('&', '')})")
+    waiting = _WaitingDialog(parent, opening)
     try:
         waiting.ShowModal()
         outcome, reason, account = (waiting.outcome, waiting.reason,

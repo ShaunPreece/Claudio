@@ -239,6 +239,7 @@ def windows():
     from ui.permission_setup import StepDialog, WaitDialog
     from ui.rewind_dialog import RewindConfirmDialog, RewindDialog
     from ui.session_dialog import SessionDialog
+    from ui.sign_in import account_opening
     from ui.sign_in_dialog import _CodeDialog, _ResultDialog, _WaitingDialog
     from ui.take_over_dialog import TakeOverDialog
     from ui.user_guide_dialog import UserGuideDialog
@@ -305,6 +306,8 @@ def windows():
         ("Resume a conversation", lambda: SessionDialog(None, [_SESSION])),
         ("App settings", _settings),
         ("Signing in", lambda: _WaitingDialog(None)),
+        ("Signed in already", lambda: _WaitingDialog(
+            None, account_opening(account))),
         ("Sign-in code", lambda: _CodeDialog(None, "Paste the code.", bool)),
         ("Sign-in result", lambda: _ResultDialog(
             None, "Not signed in", "The sign-in did not finish.", True)),
