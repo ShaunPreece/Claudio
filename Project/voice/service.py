@@ -26,7 +26,7 @@ import time
 import sounds
 from applog import log
 
-from . import keys, models, vad, voice_log
+from . import headset, keys, models, vad, voice_log
 from . import lock as listen_lock
 from . import recognizer as rec
 from .endpoint import NOTHING_SAID, QUIET, EndOfSpeech
@@ -228,7 +228,9 @@ class VoiceService:
                 self._on_closed()
                 self._on_error(str(exc))
                 return
-            sounds.play_full(cue)
+            headset.play_start_cue(
+                cue, lambda: (generation == self._generation
+                              and self._recorder.recording))
 
     def _on_lock_key(self):
         if self._stopped:

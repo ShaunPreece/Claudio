@@ -123,6 +123,7 @@ def no_sound_devices(monkeypatch):
 
     monkeypatch.setattr(sound_devices, "defaults", lambda: None)
     monkeypatch.setattr(sound_devices, "input_is_bluetooth", lambda: None)
+    monkeypatch.setattr(sound_devices, "input_is_wired_headset", lambda: None)
 
 
 @pytest.fixture(autouse=True)

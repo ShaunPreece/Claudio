@@ -10,15 +10,26 @@ The platform supplies:
     one, None where the system will not say. Opening a Bluetooth headset's
     microphone switches it to its headset mode, and its sound drops out
     while that happens.
+  - `input_is_wired_headset()`: whether the default microphone and speakers
+    are the two halves of one headset that is not Bluetooth, None where the
+    system will not say. Its sound drops out too, for less long.
 """
 
 import sys
 
 
 if sys.platform == "win32":
-    from win.sound_devices import defaults, input_is_bluetooth
+    from win.sound_devices import (
+        defaults,
+        input_is_bluetooth,
+        input_is_wired_headset,
+    )
 elif sys.platform == "darwin":
-    from mac.sound_devices import defaults, input_is_bluetooth
+    from mac.sound_devices import (
+        defaults,
+        input_is_bluetooth,
+        input_is_wired_headset,
+    )
 else:
     raise ImportError(f"No sound devices on {sys.platform}: the Windows "
                       "ones are win/sound_devices.py")

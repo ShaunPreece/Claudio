@@ -225,6 +225,7 @@ def test_the_system_says_what_its_defaults_are(monkeypatch):
 def test_the_system_says_how_the_microphone_is_connected(monkeypatch):
     monkeypatch.undo()
     assert sound_devices.input_is_bluetooth() in (True, False, None)
+    assert sound_devices.input_is_wired_headset() in (True, False, None)
 
 
 @pytest.mark.skipif(sys.platform != "win32", reason="Windows' bus names")

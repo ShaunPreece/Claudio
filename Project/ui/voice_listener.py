@@ -47,12 +47,11 @@ import foreground
 import mic_mute
 import peers
 import settings
-import sound_devices
 import sounds
 from applog import log
 from spoken import spoken_list
 from stay_awake import StayAwake
-from voice import channels, keys, screen_reader
+from voice import channels, headset, keys, screen_reader
 from voice.screen_reader import ScreenReader
 
 
@@ -135,24 +134,6 @@ LOCK_SPOKEN = (
 # when the start cue would otherwise be the only sign the lock is on.
 LOCK_ON_SPOKEN = "Listen lock on, talking to {name}."
 LOCK_MOVED = "Now listening through {name}."
-# Opening the microphone of a Bluetooth headset switches it from its music
-# profile to its headset profile, and its output drops out while that
-# happens, taking the start cue with it. The line waits this long after the
-# microphone opens so it is not lost the same way: only for a microphone the
-# system says is not Bluetooth does it come at once (`headset_wait`). On
-# AirPods Pro, 1 s loses the line's first words.
-LOCK_ON_SPOKEN_DELAY_S = 2.0
-
-
-def headset_wait():
-    """How long a lock line waits after the microphone opens."""
-    try:
-        bluetooth = sound_devices.input_is_bluetooth()
-    except Exception as exc:  # noqa: BLE001 - unknown is treated as Bluetooth
-        log(f"voice: microphone connection not read: {exc!r}", name="voice")
-        bluetooth = None
-    return 0.0 if bluetooth is False else LOCK_ON_SPOKEN_DELAY_S
-
 
 # How long a voice key held by another program is tried again before that is
 # said, and how often. Picked: a quitting Claudio waits for its Claude Code to
@@ -768,7 +749,7 @@ class VoiceListener:
             return
         # A timer, so the lock's thread goes straight on to listening.
         line = LOCK_ON_SPOKEN.format(name=self._label())
-        timer = threading.Timer(headset_wait(), self._lock_on_said,
+        timer = threading.Timer(headset.line_wait(), self._lock_on_said,
                                 args=(line, self._talking_to))
         timer.daemon = True
         timer.start()
@@ -782,10 +763,10 @@ class VoiceListener:
         """The system's default microphone changed under the lock, which
         has moved to it: said, as otherwise the lock goes on hearing through
         a device the user did not choose, or stops when one is put away.
-        After the same wait as `LOCK_ON_SPOKEN`, since a Bluetooth headset's
-        output drops out as the move opens its microphone."""
+        After the same wait as `LOCK_ON_SPOKEN`, since a headset's sound drops
+        out as the move opens its microphone."""
         timer = threading.Timer(
-            headset_wait(), self._post,
+            headset.line_wait(), self._post,
             args=(self._say_to, LOCK_MOVED.format(name=name),
                   self._talking_to))
         timer.daemon = True

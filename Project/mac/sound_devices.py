@@ -28,6 +28,12 @@ def input_is_bluetooth():
     return None if transport is None else transport in _BLUETOOTH
 
 
+def input_is_wired_headset():
+    """Not known: Core Audio is not asked, as whether a USB headset's sound
+    drops out on a Mac has not been measured."""
+    return None
+
+
 def _device(selector):
     device = read(SYSTEM_OBJECT, selector, ctypes.c_uint32)
     if not device:

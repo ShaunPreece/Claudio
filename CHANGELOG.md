@@ -18,6 +18,10 @@ Renamed to its version when that version is built.
   talking when your microphone picks up small noises, such as breathing,
   clicks or a cable rubbing. Each noise used to start the wait again, so
   Claudio could go on listening.
+- Fixed: with a wired headset, you now hear the tone that says Claudio is
+  listening, and all of "Listen lock on". Many headsets go silent for a
+  moment as their microphone opens, and that swallowed them. The microphone
+  still opens as soon as you press the key.
 - Fixed: after a message a minute long, the listen lock no longer plays the
   nothing heard sound for the quiet that follows it.
 - Fixed: Default in the Model menu now always means the same model. If your

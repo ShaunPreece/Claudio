@@ -762,15 +762,3 @@ def test_a_taken_voice_key_is_tried_again_before_it_is_announced(
     clock[0] += voice_listener.KEY_TAKEN_RETRY_S
     listener._key_taken("config", "taken")
     assert failed == ["taken"]
-
-
-@pytest.mark.parametrize("bluetooth, wait", [
-    (True, voice_listener.LOCK_ON_SPOKEN_DELAY_S),
-    (None, voice_listener.LOCK_ON_SPOKEN_DELAY_S),
-    (False, 0.0)])
-def test_only_a_microphone_known_not_to_be_bluetooth_skips_the_wait(
-        monkeypatch, bluetooth, wait):
-    # A Bluetooth headset's sound drops out as its microphone opens.
-    monkeypatch.setattr(voice_listener.sound_devices, "input_is_bluetooth",
-                        lambda: bluetooth)
-    assert voice_listener.headset_wait() == wait

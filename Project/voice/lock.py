@@ -11,7 +11,8 @@ first is being recognised waits rather than being lost.
         may, having shown or said anything that must come first; False
         to call the lock off (CANCELLED) before it began.
     lock_hotwords(): names Whisper should listen for, as a comma list.
-    lock_listening(): the microphone is open and the start cue has played.
+    lock_listening(): the microphone is open and the start cue is playing, or
+        is about to (`headset.play_start_cue`).
     lock_speech(): speech has been confirmed. Stop talking NOW. Returns
         where the words go, handed back with them.
     lock_quiet(): that speech has ended, and is about to be recognised.
@@ -38,8 +39,8 @@ import numpy as np
 import sounds
 from applog import log
 
+from . import headset, vad
 from . import recognizer as rec
-from . import vad
 from .recorder import OpenMic, RecorderError
 from .utterances import Utterances
 
@@ -135,7 +136,7 @@ class ListenLock:
             return
         self._last_heard = time.monotonic()
         log("listen lock on", name="voice")
-        sounds.play_full(self._cue)
+        headset.play_start_cue(self._cue, lambda: not self._ended.is_set())
         self._handler.lock_listening()
         if self._idle_s:
             threading.Thread(target=self._watch_idle, name="voice-lock-idle",
