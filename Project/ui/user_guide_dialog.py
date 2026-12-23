@@ -257,9 +257,10 @@ _VOICE = f"""\
   about it again unless you bring it up. It never speaks while you are
   talking. When Claude wants several things at once, they are asked about
   one at a time. Tools that only look, such as reading or searching your mail, go
-  ahead without asking. On the Voice Assistant tab you can also choose Claude's voice
-  (one of {len(kokoro.VOICES)} natural voices, or any of the system's own) and how fast it speaks,
-  and press Play sample to hear them.
+  ahead without asking. On the Voice Assistant tab you can also choose what Claude
+  speaks with, then its voice (one of {len(kokoro.VOICES)} natural voices, or any of the
+  system's own) and how fast it speaks, and press Play sample to hear them.
+  [Windows] Through your screen reader, the voice and the speed are the ones set there.
 """
 
 

@@ -40,6 +40,7 @@ from system_names import (
     SYSTEM_VOICES,
 )
 from ui import window_chrome
+from ui.assistant_voices import AssistantVoices
 from ui.dark_mode import ThemedDialog
 from ui.lists import Choice
 from ui.notebooks import Notebook
@@ -546,23 +547,16 @@ class SettingsDialog(ThemedDialog):
                                       "About the Voice Assistant")[0], 0,
                       wx.EXPAND | wx.LEFT | wx.RIGHT | wx.BOTTOM, 8)
 
-        assistant_voice_label = wx.StaticText(page, label="Claude's v&oice:")
-        assistant.Add(assistant_voice_label, 0, wx.LEFT | wx.RIGHT | wx.TOP, 8)
-        self._assistant_voices = _voices(self._windows_voices,
-                                         features.ASSISTANT_THROUGH_READER)
-        values = [value for value, _label in self._assistant_voices]
-        current = self.assistant_voice or kokoro.setting_for(
-            kokoro.DEFAULT_VOICE)
-        if current not in values:
-            # Uninstalled since it was chosen, or the system's speech could not
-            # list it: kept, as Self Drive's is, so saving does not silently
-            # change it.
-            self._assistant_voices.append((current, current))
-            values.append(current)
-        self.assistant_voice_choice = Choice(
-            page, choices=[label for _value, label in self._assistant_voices])
-        self.assistant_voice_choice.SetSelection(values.index(current))
-        self.assistant_voice_choice.SetToolTip(
+        self._assistant_voices = AssistantVoices(
+            self.assistant_voice, self._windows_voices,
+            features.ASSISTANT_THROUGH_READER)
+        speaks_label = wx.StaticText(page, label="Claude speaks &with:")
+        assistant.Add(speaks_label, 0, wx.LEFT | wx.RIGHT | wx.TOP, 8)
+        self.assistant_speaks_choice = Choice(
+            page, choices=self._assistant_voices.kind_labels)
+        self.assistant_speaks_choice.SetSelection(
+            self._assistant_voices.kind_index)
+        self.assistant_speaks_choice.SetToolTip(
             "Natural voices are downloaded the first time, about "
             f"{kokoro.DOWNLOAD_MB} megabytes, and need a fast {COMPUTER} to "
             f"keep up. {SYSTEM_VOICES} are already on this {COMPUTER}"
@@ -570,6 +564,12 @@ class SettingsDialog(ThemedDialog):
                "Claude's answers itself, though moving around in another "
                "app stops them."
                if features.ASSISTANT_THROUGH_READER else "."))
+        assistant.Add(self.assistant_speaks_choice, 0, wx.ALL, 8)
+
+        assistant_voice_label = wx.StaticText(page, label="Claude's v&oice:")
+        assistant.Add(assistant_voice_label, 0, wx.LEFT | wx.RIGHT | wx.TOP, 8)
+        self.assistant_voice_choice = Choice(page, choices=[])
+        self._show_assistant_voices()
         assistant.Add(self.assistant_voice_choice, 0, wx.ALL, 8)
 
         rate_label = wx.StaticText(page, label="Claude's speaking s&peed:")
@@ -692,7 +692,9 @@ class SettingsDialog(ThemedDialog):
         self.assistant_check.Bind(wx.EVT_CHECKBOX, sync)
         self.voice_key_choice.Bind(wx.EVT_CHOICE, sync)
         self.lock_key_choice.Bind(wx.EVT_CHOICE, sync)
-        self.assistant_voice_choice.Bind(wx.EVT_CHOICE, sync)
+        self.assistant_speaks_choice.Bind(wx.EVT_CHOICE,
+                                          self._on_speaks_choice)
+        self.assistant_voice_choice.Bind(wx.EVT_CHOICE, self._on_voice_choice)
         self.sample_button.Bind(wx.EVT_BUTTON, self._on_play_sample)
         self.Bind(wx.EVT_BUTTON, self._on_save, id=wx.ID_OK)
         self.Bind(wx.EVT_WINDOW_DESTROY, self._on_destroy)
@@ -946,12 +948,14 @@ class SettingsDialog(ThemedDialog):
                         self.lock_key_choice, self.lock_explain_check,
                         self.lock_quiet_after_choice, self.lock_idle_choice):
             control.Enable(listening)
-        for control in (self.assistant_voice_choice, self.assistant_rate_spin,
-                        self.sample_button, self.fresh_after_choice):
-            control.Enable(self.assistant_check.GetValue())
-        # A screen reader speaks at the rate the user has set in it.
-        if self._chosen_voice() == kokoro.SCREEN_READER:
-            self.assistant_rate_spin.Disable()
+        assistant = self.assistant_check.GetValue()
+        for control in (self.assistant_speaks_choice, self.sample_button,
+                        self.fresh_after_choice):
+            control.Enable(assistant)
+        # A screen reader speaks in the voice and at the rate the user has
+        # set in it.
+        for control in (self.assistant_voice_choice, self.assistant_rate_spin):
+            control.Enable(assistant and not self._assistant_voices.is_reader)
         combination = listening and (
             voice_keys.KINDS[self.voice_key_choice.GetSelection()]
             == voice_keys.COMBINATION)
@@ -971,9 +975,24 @@ class SettingsDialog(ThemedDialog):
         if self._on_preview_thinking and 0 <= idx < len(self._thinking_keys):
             self._on_preview_thinking(self._thinking_keys[idx])
 
+    def _show_assistant_voices(self):
+        """The voices of what is chosen to speak."""
+        self.assistant_voice_choice.Set(self._assistant_voices.voice_labels)
+        self.assistant_voice_choice.SetSelection(
+            self._assistant_voices.voice_index)
+
+    def _on_speaks_choice(self, _event):
+        self._assistant_voices.choose_kind(
+            self.assistant_speaks_choice.GetSelection())
+        self._show_assistant_voices()
+        self._sync_enabled()
+
+    def _on_voice_choice(self, _event):
+        self._assistant_voices.choose_voice(
+            self.assistant_voice_choice.GetSelection())
+
     def _chosen_voice(self):
-        return self._assistant_voices[
-            self.assistant_voice_choice.GetSelection()][0]
+        return self._assistant_voices.setting
 
     def _on_play_sample(self, _event):
         voice = self._chosen_voice()
@@ -1177,19 +1196,3 @@ def _fresh_after_label(minutes):
     if minutes < 60:
         return count_of(minutes, "minute")
     return count_of(minutes // 60, "hour")
-
-
-def _voices(windows_voices, through_reader=False):
-    """(setting, label) for every voice Claude can speak in: the natural
-    voices first, then the system's default and every installed system
-    voice, then the user's screen reader where it can take the answers."""
-    natural = [(kokoro.setting_for(voice), f"{label}, natural voice")
-               for voice, label in kokoro.VOICES]
-    windows = [(kokoro.WINDOWS_DEFAULT, f"{OS_NAME} default voice")]
-    windows += [(name, name) for name in windows_voices]
-    # "Your", not "Screen": S already starts Sarah, Sky and Santa, so first
-    # letter navigation lands here only with a letter of its own.
-    reader = ([(kokoro.SCREEN_READER,
-                f"Your screen reader, {ASSISTANT_READERS}")]
-              if through_reader else [])
-    return natural + windows + reader

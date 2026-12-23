@@ -44,6 +44,9 @@ Renamed to its version when that version is built.
   screen reader, NVDA or JAWS, with nothing to download. It asks which voice
   when you switch it on, and App settings can remove the natural voice's
   files.
+- Changed: App settings asks what Claude speaks with first, the natural voice,
+  a Windows voice or your screen reader, and then lists only the voices for
+  that, instead of every voice in one long list.
 
 ## Mac, not yet released
 
