@@ -291,7 +291,7 @@ def test_a_shortcut_names_keys_with_no_character(char, mods, said):
     assert ax._shortcut(item) == said
 
 
-# ---- what the controls page in Safari found ---------------------------------
+# ---- a web page's controls --------------------------------------------------
 
 def test_a_list_boxs_options_are_numbered_as_options(monkeypatch):
     """Safari gives a select element's and an ARIA listbox's options as text
@@ -338,7 +338,7 @@ def test_a_web_dialog_is_the_dialog(monkeypatch):
     assert scope.label == "the dialog"
 
 
-# ---- what the Mac controls window found -------------------------------------
+# ---- AppKit's controls ------------------------------------------------------
 
 def test_a_row_is_named_by_its_text_field_cells_and_they_are_not_numbered(
         monkeypatch):

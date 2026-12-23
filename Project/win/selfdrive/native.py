@@ -1274,7 +1274,7 @@ class NativeChannel(DesktopChannel):
                 what = (f"pasted {len(text)} characters after the field "
                         f"dropped the typing")
         # JUDGED BY THE FOCUSED FIELD, like a key: WinUI and browsers never
-        # move the Win32 witness, so text that arrived read as nothing
+        # move the Win32 witness, which reports text that arrives as nothing
         # observable changing.
         result = _noting_held(
             self._key_verdict(hwnd, before, focus_before, what, after=after),
