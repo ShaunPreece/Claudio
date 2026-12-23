@@ -63,7 +63,8 @@ class Gate:
         # Called when the user asks to take over FROM a pause. The gate cannot
         # collect a sentence itself: that needs a window, which the run owns.
         self.on_paused_take_over = None
-        # What paused the run, "keyboard" or "mouse", while it is paused.
+        # What paused the run, while it is paused: "keyboard", "mouse" or
+        # "voice".
         self.paused_by = None
 
     def answer(self, action):

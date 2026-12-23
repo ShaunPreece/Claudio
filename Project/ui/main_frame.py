@@ -2311,12 +2311,12 @@ class MainFrame(wx.Frame):
         """The one line that says the voice key exists, added to the first
         welcome after voice input arrives and never again.
 
-        First-run setup offers voice input, which names the key.
-        This line is for an install that predates that offer: voice input
-        was on from the start, so nothing else ever mentions the key. Not in
-        the launcher's welcome, which is hidden and would spend the one telling
-        on nobody, and not in the assistant's when the assistant is on, since
-        that welcome names the key itself.
+        First-run setup offers voice input and names the key. An install set
+        up without that offer has voice input on by default, so nothing but
+        this line mentions the key to it. Not in the launcher's welcome, which
+        is hidden and would spend the one telling on nobody, and not in the
+        assistant's when the assistant is on, since that welcome names the key
+        itself.
 
         Decided once per window and recorded as told only when spoken
         (`speak_held_welcome`): a held welcome is worded again when the
