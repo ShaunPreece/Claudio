@@ -40,14 +40,14 @@ from .sentences import split
 
 
 _NOT_DOWNLOADED = (
-    f"Claude's natural voice is not on this {COMPUTER}, so the {{voice}} is "
+    f"The natural voice is not on this {COMPUTER}, so the {{voice}} is "
     "used. To download it, open App settings, and on the Voice Assistant "
     "tab, choose Download missing voice files. Or choose another voice "
     "there.")
 _NO_READER = (
-    "No screen reader that Claudio can speak through is running, so Claude "
-    "answers in the {voice}. "
-    f"{ASSISTANT_READERS} can take Claude's answers.")
+    "No screen reader that Claudio can speak through is running, so the "
+    "Voice Assistant uses the {voice}. "
+    f"{ASSISTANT_READERS} can speak its answers.")
 
 
 class Speaker:
@@ -202,7 +202,7 @@ class Speaker:
             except kokoro.KokoroUnavailable:
                 self._natural_ready = False
                 self._natural_failed = True
-                text = ("Claude's natural voice is not working, so the "
+                text = ("The natural voice is not working, so the "
                         f"{SYSTEM_VOICE} is used. {text}")
         if self._channel is None:
             return

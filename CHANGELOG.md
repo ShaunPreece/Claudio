@@ -25,6 +25,9 @@ Renamed to its version when that version is built.
 - Fixed: everything you say after Hey Claudio now goes to the Voice Assistant.
   Short commands, such as "Hey Claudio, stop", used to go to the project in
   front as a message, and so did "Hey Claudio" said without a pause after it.
+- Fixed: a list to choose from, such as the links in a reply, opens on the
+  list. It opened on the OK button, so your screen reader did not read what
+  you were being asked.
 - Fixed: after a message a minute long, the listen lock no longer plays the
   nothing heard sound for the quiet that follows it.
 - Fixed: Default in the Model menu now always means the same model. If your
@@ -42,11 +45,12 @@ Renamed to its version when that version is built.
   offering to keep it.
 - New: the Voice Assistant can answer in a Windows voice or through your
   screen reader, NVDA or JAWS, with nothing to download. It asks which voice
-  when you switch it on, and App settings can remove the natural voice's
-  files.
-- Changed: App settings asks what Claude speaks with first, the natural voice,
-  a Windows voice or your screen reader, and then lists only the voices for
-  that, instead of every voice in one long list.
+  when you first switch it on, before anything is downloaded, and Back takes
+  you to where you were with nothing changed. App settings can remove the
+  natural voice's files.
+- Changed: App settings asks what the assistant speaks with first, the natural
+  voice, a Windows voice or your screen reader, and then lists only the voices
+  for that, instead of every voice in one long list.
 
 ## Mac, not yet released
 

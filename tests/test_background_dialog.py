@@ -108,3 +108,42 @@ def test_the_voice_text_follows_the_saved_key():
     assert "Press Control+Shift+Space, start with Hey Claudio" in about
     assert "press it again when you have finished" in about
     assert "about 90 megabytes" in about
+
+
+def _press_switch_then(monkeypatch, on, answers):
+    """`ask_voice_assistant` with its switch pressed once for each answer to
+    the voice question, then closed. What it returns, and how often it asked."""
+    from ui import background_dialog
+
+    asked = []
+
+    def ask_voice(_parent):
+        asked.append(True)
+        return answers.pop(0)
+
+    def show(dialog):
+        ended = []
+        dialog.EndModal = ended.append
+        while not ended:
+            if asked and not answers:
+                return wx.ID_CANCEL
+            dialog.FindWindow(wx.ID_OK).Command(
+                wx.CommandEvent(wx.wxEVT_BUTTON, wx.ID_OK))
+        return ended[0]
+
+    monkeypatch.setattr(BackgroundFeatureDialog, "ShowModal", show)
+    return (background_dialog.ask_voice_assistant(None, on, ask_voice),
+            len(asked))
+
+
+@pytest.mark.parametrize("on, answers, result", [
+    (False, ["windows"], ((True, "windows"), 1)),
+    # Back stays in the dialog, where the switch can be pressed again.
+    (False, [None, "windows"], ((True, "windows"), 2)),
+    (False, [None], ((False, None), 1)),
+    # Switching off needs no voice.
+    (True, [], ((True, None), 0)),
+])
+def test_the_voice_is_asked_for_over_the_dialog(app, monkeypatch, on, answers,
+                                                result):
+    assert _press_switch_then(monkeypatch, on, answers) == result

@@ -104,7 +104,7 @@ def assistant_about(key, download_mb):
 def assistant_download_mb(model=None):
     """Megabytes the assistant always downloads when it is switched on: the
     speech recognition model `model`, the saved one when None. Its voice is
-    asked for as it is switched on (`ui.feature_switches.set_up_voice`),
+    asked for as it is switched on (`ui.feature_switches.voice_question`),
     and only a natural voice adds to this: see `voice_choice_words`.
 
     Imported here rather than at the top: the voice packages are slow to load
@@ -123,7 +123,7 @@ def voice_choice_words():
 
     light = (f"{SYSTEM_VOICES} and your screen reader need"
              if features.ASSISTANT_THROUGH_READER else f"{SYSTEM_VOICES} need")
-    return (f"Claude's natural voice is another {kokoro.DOWNLOAD_MB} "
+    return (f"The natural voice is another {kokoro.DOWNLOAD_MB} "
             f"megabytes, and needs a fast {COMPUTER} to keep up. {light} "
             "nothing more, and you choose as it is switched on.")
 

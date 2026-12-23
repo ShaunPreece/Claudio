@@ -1,5 +1,5 @@
 """Downloading what voice needs, in a window that stays up until it is done:
-Claude's natural voice and the speech recognition model.
+the assistant's natural voice and the speech recognition model.
 
 DONE IN THE WINDOW THE USER IS IN, rather than by the background Claudio when
 it starts. The background is never in front, so the only way it can report a
@@ -24,9 +24,10 @@ NOT_READY = "not ready"
 
 _FAILED = (
     f"The download did not finish. Check that this {COMPUTER} is connected to the "
-    "internet, then try again. Until it finishes, Claude answers in a "
+    "internet, then try again. Until it finishes, the Voice Assistant uses a "
     f"{SYSTEM_VOICE}, and the voice key offers the speech recognition "
-    "download. Download missing voice files, in App settings under Voice, "
+    "download. Download missing voice files, on the Voice Assistant tab "
+    "of App settings, "
     "tries again later.")
 
 _MB = 1024 * 1024
@@ -124,5 +125,5 @@ class _Download:
 
 def _what(voice_bytes, model_bytes):
     if voice_bytes and model_bytes:
-        return "Claude's natural voice and speech recognition"
-    return "Claude's natural voice" if voice_bytes else "speech recognition"
+        return "the natural voice and speech recognition"
+    return "the natural voice" if voice_bytes else "speech recognition"

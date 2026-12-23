@@ -21,6 +21,7 @@ wx = pytest.importorskip("wx")
 
 pytestmark = pytest.mark.usefixtures("no_focus")
 
+from ui.choice_dialog import ChoiceDialog  # noqa: E402
 from ui.commands_dialog import CommandsDialog  # noqa: E402
 from ui.copy_code_dialog import CopyCodeDialog  # noqa: E402
 from ui.drive_dialog import DriveDialog  # noqa: E402
@@ -65,6 +66,9 @@ DIALOGS = [
     (SessionDialog, lambda: SessionDialog(None, [SESSION]), "listbox"),
     (CopyCodeDialog,
      lambda: CopyCodeDialog(None, [{"text": "dir", "block": False}]), "list"),
+    (ChoiceDialog,
+     lambda: ChoiceDialog(None, "Pick:", "Pick", ["a", "b"], step=True),
+     "list"),
     (FindDialog, lambda: FindDialog(None, "", lambda _t: None), "entry"),
     (TakeOverDialog, lambda: TakeOverDialog(None, "What instead?"), "entry"),
     (DriveDialog, lambda: DriveDialog("Self Drive", "I will press Save.",

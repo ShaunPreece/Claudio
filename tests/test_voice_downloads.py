@@ -227,32 +227,20 @@ def set_up_voice(monkeypatch):
     from voice import keys
 
     opened = []
-    asked = []
-    answer = {"voice": kokoro.setting_for(kokoro.DEFAULT_VOICE)}
 
     def run(_parent, natural, _model, ready):
         opened.append((natural, ready))
         return feature_switches.voice_setup.READY
 
-    def ask_voice(_parent):
-        asked.append(True)
-        return answer["voice"]
-
     monkeypatch.setattr(feature_switches.voice_setup, "run", run)
-    monkeypatch.setattr(feature_switches, "ask_voice", ask_voice)
 
-    def full(assistant, voice_input, first_run=False, voice=None):
+    def call(assistant, voice_input, first_run=False,
+             voice=kokoro.setting_for(kokoro.DEFAULT_VOICE)):
         return feature_switches.set_up_voice(
             None, assistant, voice_input, voice, "base.en", keys.DEFAULT,
-            first_run)
+            first_run).told
 
-    def call(assistant, voice_input, first_run=False):
-        return full(assistant, voice_input, first_run).told
-
-    call.full = full
     call.opened = opened
-    call.asked = asked
-    call.answer = answer
     return call
 
 
@@ -284,59 +272,32 @@ def test_switching_the_assistant_on_fetches_its_voice_too(saved_settings,
     assert "Voice Assistant starts when you press Continue" in ready
 
 
-def test_a_windows_voice_chosen_as_the_assistant_starts_downloads_no_voice(
-        saved_settings, set_up_voice):
-    set_up_voice.answer["voice"] = kokoro.WINDOWS_DEFAULT
-    result = set_up_voice.full(True, False)
-    assert set_up_voice.asked == [True]
+@pytest.mark.parametrize("voice", [kokoro.WINDOWS_DEFAULT,
+                                   kokoro.SCREEN_READER])
+def test_a_voice_that_needs_no_files_downloads_none(saved_settings,
+                                                    set_up_voice, voice):
+    set_up_voice(True, False, voice=voice)
     [(natural, _ready)] = set_up_voice.opened
     assert natural is False
-    assert result.voice == kokoro.WINDOWS_DEFAULT
-    assert not result.cancelled
 
 
-def test_cancelling_the_voice_question_leaves_the_assistant_off(
-        saved_settings, set_up_voice):
-    set_up_voice.answer["voice"] = None
-    result = set_up_voice.full(True, False)
-    assert result.cancelled
-    assert result.voice is None
-    assert set_up_voice.opened == []
+def test_the_voice_is_asked_for_only_until_one_is_chosen(saved_settings):
+    from ui import feature_switches
+
+    assert feature_switches.voice_question() is feature_switches.ask_voice
+    saved_settings[settings.ASSISTANT_VOICE] = kokoro.SCREEN_READER
+    assert feature_switches.voice_question() is None
 
 
-def test_cancelling_the_voice_question_still_sets_up_voice_input(
-        saved_settings, set_up_voice):
-    set_up_voice.answer["voice"] = None
-    result = set_up_voice.full(True, True, first_run=True)
-    assert result.cancelled
-    [(natural, ready)] = set_up_voice.opened
-    assert natural is False
-    assert "Voice Assistant" not in ready
-
-
-def test_a_voice_already_chosen_is_not_asked_again(saved_settings,
-                                                   set_up_voice):
-    result = set_up_voice.full(True, False, voice=kokoro.SCREEN_READER)
-    assert set_up_voice.asked == []
-    [(natural, _ready)] = set_up_voice.opened
-    assert natural is False
-    assert result.voice is None
-
-
-def test_apply_saves_the_chosen_voice_and_keeps_a_cancelled_assistant_off(
-        saved_settings, monkeypatch):
+def test_apply_saves_the_chosen_voice(saved_settings, monkeypatch):
     from ui import feature_switches
 
     monkeypatch.setattr(feature_switches.voice_setup, "run",
                         lambda *_a: feature_switches.voice_setup.NOT_NEEDED)
     monkeypatch.setattr(feature_switches, "bring_into_line",
                         lambda *_a, **_k: None)
-    monkeypatch.setattr(feature_switches, "ask_voice", lambda _p: None)
-    feature_switches.apply(None, False, True, voice_input=False)
-    assert not settings.ASSISTANT.get(settings.read_all())
-    monkeypatch.setattr(feature_switches, "ask_voice",
-                        lambda _p: kokoro.SCREEN_READER)
-    feature_switches.apply(None, False, True, voice_input=False)
+    feature_switches.apply(None, False, True, voice_input=False,
+                           voice=kokoro.SCREEN_READER)
     saved = settings.read_all()
     assert settings.ASSISTANT.get(saved)
     assert settings.ASSISTANT_VOICE.get(saved) == kokoro.SCREEN_READER

@@ -145,6 +145,16 @@ def _attach():
     return AttachDialog(None, "C:\\Projects\\Claudio", ask)
 
 
+def _voice_question():
+    from ui import feature_switches
+    from ui.choice_dialog import ChoiceDialog
+
+    return ChoiceDialog(
+        None, feature_switches.VOICE_QUESTION, "Voice Assistant voice",
+        [label for _value, label in feature_switches.voice_choices()],
+        step=True)
+
+
 def _launcher_status():
     from ui.launcher_status_dialog import LauncherStatusDialog
 
@@ -275,6 +285,7 @@ def windows():
         ("Add MCP servers from JSON", lambda: McpJsonDialog(None)),
         ("Optional features", lambda: OptionalFeaturesDialog(
             None, True, True, False, 140, 490, "double tap Control")),
+        ("Voice question", _voice_question),
         ("Project folder", lambda: ProjectFolderDialog(None)),
         ("Self Drive", lambda: DriveDialog(
             STEP_TITLE, "This one cannot be undone, so I am asking. I will "

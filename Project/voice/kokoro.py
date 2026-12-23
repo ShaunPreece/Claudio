@@ -1,4 +1,4 @@
-"""Claude's natural voice: Kokoro, a small neural voice (82 million
+"""The Voice Assistant's natural voice: Kokoro, a small neural voice (82 million
 parameters, Apache 2.0) run on the CPU through kokoro-onnx.
 
 Nothing heavy is imported until something is spoken, so settings can list the

@@ -212,7 +212,7 @@ _VOICE = f"""\
   [Windows] and starts with Windows from then on.
   [Mac] and starts when you log in to your Mac from then on, in the menu bar.
   With it on, pressing the voice key and starting with Hey Claudio,
-  anywhere, gives you Claude out loud. It also answers when no project is
+  anywhere, gives you an answer out loud. It also answers when no project is
   open, and after you say "talk to the assistant". It
   answers in its own voice, sentence by
   sentence as it writes, while you carry on with what you are doing, and a soft
@@ -221,17 +221,18 @@ _VOICE = f"""\
   say next replaces what it was doing. Say "stop", "cancel" or "never mind"
   on its own and Claude stops altogether, with a soft falling tone and nothing
   said. That works in a Claudio window too, the same as its Stop button.
-  When you switch it on the first time, Claudio asks which voice Claude
-  answers in. The natural voice sounds the most like a person, but needs a
-  fast computer and a {kokoro.DOWNLOAD_MB} megabyte download.
-  [Windows] The Windows voice works on any PC, including slower ones. Your screen reader, NVDA or JAWS, also works on any PC, but moving around in another app stops Claude's answer. Narrator cannot speak Claude's answers, so with Narrator the Windows voice answers instead.
+  When you switch it on the first time, Claudio asks which voice it should
+  use. Nothing is chosen for you, and Back or Escape returns you to where you
+  were with nothing changed. The natural voice sounds the most like a person,
+  but needs a fast computer and a {kokoro.DOWNLOAD_MB} megabyte download.
+  [Windows] The Windows voice works on any PC, including slower ones. Your screen reader, NVDA or JAWS, also works on any PC, but moving around in another app stops the answer. Narrator cannot speak the answers, so with Narrator the Windows voice is used instead.
   [Mac] The Mac's system voice works on any Mac, including slower ones.
   Switching it on also downloads speech recognition, about
   {voice_models.DEFAULT_DOWNLOAD_MB} megabytes, in a window that shows the
   progress and stays open until it is done. If the natural voice is chosen
   but not downloaded, because you cancelled or the download failed,
-  [Windows] Claude speaks in a Windows voice meanwhile,
-  [Mac] Claude speaks in the Mac's system voice meanwhile,
+  [Windows] the Voice Assistant uses a Windows voice meanwhile,
+  [Mac] the Voice Assistant uses the Mac's system voice meanwhile,
   and Download missing voice files, on the Voice Assistant tab of App
   settings, fetches whatever is still missing. Remove natural voice files,
   on the same tab, frees the space once another voice is chosen.
@@ -257,9 +258,9 @@ _VOICE = f"""\
   about it again unless you bring it up. It never speaks while you are
   talking. When Claude wants several things at once, they are asked about
   one at a time. Tools that only look, such as reading or searching your mail, go
-  ahead without asking. On the Voice Assistant tab you can also choose what Claude
-  speaks with, then its voice (one of {len(kokoro.VOICES)} natural voices, or any of the
-  system's own) and how fast it speaks, and press Play sample to hear them.
+  ahead without asking. On the Voice Assistant tab you can also choose what the
+  assistant speaks with, then its voice (one of {len(kokoro.VOICES)} natural
+  voices, or any of the system's own) and how fast it speaks, and press Play sample to hear them.
   [Windows] Through your screen reader, the voice and the speed are the ones set there.
 """
 

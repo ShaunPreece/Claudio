@@ -34,11 +34,12 @@ def test_the_folder_step_has_no_skip(app):
         dialog.Destroy()
 
 
-def _features(voice_input_on=True, assistant_on=False, launcher_on=False):
+def _features(voice_input_on=True, assistant_on=False, launcher_on=False,
+              ask_voice=None):
     return OptionalFeaturesDialog(
         None, voice_input_on=voice_input_on, assistant_on=assistant_on,
         launcher_on=launcher_on, voice_input_mb=140, assistant_mb=490,
-        key_press="double tap Control")
+        key_press="double tap Control", ask_voice=ask_voice)
 
 
 def test_the_features_start_as_they_are_now(app):
@@ -82,5 +83,45 @@ def test_escape_on_the_features_changes_nothing(app):
         assert _press_escape(dialog) == [wx.ID_CANCEL]
         assert dialog.launcher_on is False
         assert dialog.voice_input_on is True
+    finally:
+        dialog.Destroy()
+
+
+def test_back_from_the_voice_question_keeps_the_features_open(app,
+                                                              monkeypatch):
+    answers = [None, "windows"]
+    focused = []
+    dialog = _features(ask_voice=lambda _parent: answers.pop(0))
+    monkeypatch.setattr(dialog.assistant_check, "SetFocus",
+                        lambda: focused.append(True))
+    ended = []
+    dialog.EndModal = ended.append
+    try:
+        dialog.assistant_check.SetValue(True)
+        dialog.launcher_check.SetValue(True)
+        dialog._on_finish(None)
+        assert ended == []
+        assert focused == [True]
+        assert dialog.assistant_check.GetValue()
+        assert dialog.launcher_check.GetValue()
+        assert dialog.assistant_on is False
+        dialog._on_finish(None)
+        assert ended == [wx.ID_OK]
+        assert dialog.assistant_voice == "windows"
+        assert dialog.assistant_on is True
+    finally:
+        dialog.Destroy()
+
+
+def test_no_voice_is_asked_for_with_the_assistant_left_off(app):
+    asked = []
+    dialog = _features(ask_voice=asked.append)
+    ended = []
+    dialog.EndModal = ended.append
+    try:
+        dialog._on_finish(None)
+        assert asked == []
+        assert ended == [wx.ID_OK]
+        assert dialog.assistant_voice is None
     finally:
         dialog.Destroy()

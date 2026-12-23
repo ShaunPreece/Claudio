@@ -486,9 +486,10 @@ class WelcomeWindow(ThemedDialog):
             settings.PROJECT_LAUNCHER.get(saved),
             background.voice_input_download_mb(model),
             background.assistant_download_mb(model),
-            key.press())
+            key.press(), feature_switches.voice_question())
         try:
             chosen = dlg.ShowModal() == wx.ID_OK
+            assistant_voice = dlg.assistant_voice
             launcher, assistant, voice_input = (dlg.launcher_on,
                                                 dlg.assistant_on,
                                                 dlg.voice_input_on)
@@ -511,7 +512,8 @@ class WelcomeWindow(ThemedDialog):
             # before the permissions step: started now, it uses what the
             # permissions guard, so macOS's prompts come up unexplained and
             # the Assistant speaks over setup. The first window starts it.
-            start=updater.is_installed() and not sign_in.permissions_owed())
+            start=updater.is_installed() and not sign_in.permissions_owed(),
+            voice=assistant_voice)
         record.done.append(
             "Optional features, which you can change in "
             f"{_SETTINGS_ITEM}: voice input {_on(voice_input)}, the Voice "
@@ -531,7 +533,7 @@ class WelcomeWindow(ThemedDialog):
             record.later.append(
                 "The voice download, which did not finish. To try again, "
                 f"choose Download missing voice files in {_SETTINGS_ITEM}, "
-                "under Voice.")
+                "under Voice Assistant.")
 
     def _settle_interrupted(self):
         """The permission Claudio was quit during, as macOS quits it to apply

@@ -319,6 +319,7 @@ def test_the_assistant_line_says_how_to_reach_it(monkeypatch):
 
     class Features:
         launcher_on, assistant_on, voice_input_on = False, True, False
+        assistant_voice = "chosen"
 
         def __init__(self, *_args):
             pass
@@ -330,12 +331,16 @@ def test_the_assistant_line_says_how_to_reach_it(monkeypatch):
             pass
 
     monkeypatch.setattr(welcome_window, "OptionalFeaturesDialog", Features)
-    monkeypatch.setattr(welcome_window.feature_switches, "apply",
-                        lambda *args, **kwargs: SimpleNamespace(outcome=None))
+    applied = []
+    monkeypatch.setattr(
+        welcome_window.feature_switches, "apply",
+        lambda *args, **kwargs: (applied.append(kwargs["voice"])
+                                 or SimpleNamespace(outcome=None)))
     monkeypatch.setattr(welcome_window.updater, "is_installed", lambda: True)
     window = SimpleNamespace(record=SetupRecord(),
                              _background_report=lambda *args: None)
     WelcomeWindow._features(window)
+    assert applied == ["chosen"]
     line = next(line for line in window.record.done
                 if "Voice Assistant from anywhere" in line)
     example = line.split("as in ", 1)[1].rstrip(".")

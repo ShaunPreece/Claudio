@@ -168,13 +168,16 @@ class OptionalFeaturesDialog(ThemedDialog):
     answering with an offer."""
 
     def __init__(self, parent, voice_input_on, assistant_on, launcher_on,
-                 voice_input_mb, assistant_mb, key_press):
+                 voice_input_mb, assistant_mb, key_press, ask_voice=None):
         """`key_press` is the voice key's action, as in "double tap
-        Control"."""
+        Control". `ask_voice(parent)`: asked on Continue with the assistant
+        ticked, for `assistant_voice`; None from it, for Back, stays here."""
         super().__init__(parent, title="Optional features")
         self.voice_input_on = bool(voice_input_on)
         self.assistant_on = bool(assistant_on)
         self.launcher_on = bool(launcher_on)
+        self._ask_voice = ask_voice
+        self.assistant_voice = None
 
         page = wx.BoxSizer(wx.VERTICAL)
         # As in `ProjectFolderDialog`: the intro on the dialog, the controls
@@ -254,6 +257,14 @@ class OptionalFeaturesDialog(ThemedDialog):
         return check
 
     def _on_finish(self, _event):
+        if self._ask_voice is not None and self.assistant_check.GetValue():
+            # Before the question opens, as Windows gives the focus back to
+            # wherever it was: Back lands on the choice it is for changing,
+            # and is read once.
+            self.assistant_check.SetFocus()
+            self.assistant_voice = self._ask_voice(self)
+            if self.assistant_voice is None:
+                return
         self.voice_input_on = self.voice_input_check.GetValue()
         self.assistant_on = self.assistant_check.GetValue()
         self.launcher_on = self.launcher_check.GetValue()

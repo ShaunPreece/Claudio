@@ -32,7 +32,10 @@ from ui.text_dialog import TextDialog
 class BackgroundFeatureDialog(TextDialog):
     """`ShowModal() == wx.ID_OK` means the user asked for the switch to move."""
 
-    def __init__(self, parent, title, state, about, action, can_act=True):
+    def __init__(self, parent, title, state, about, action, can_act=True,
+                 before=None):
+        """`before(dialog)`: called as the switch is pressed, False to stay
+        in the dialog."""
         super().__init__(
             parent, title, state, f"&About the {title.lower()}:", about,
             (520, 360),
@@ -40,6 +43,12 @@ class BackgroundFeatureDialog(TextDialog):
         )
         if not can_act:
             self.FindWindow(wx.ID_OK).Disable()
+        self._before = before
+        self.Bind(wx.EVT_BUTTON, self._on_switch, id=wx.ID_OK)
+
+    def _on_switch(self, _event):
+        if self._before is None or self._before(self):
+            self.EndModal(wx.ID_OK)
 
 
 def _asked(dialog):
@@ -63,15 +72,25 @@ def ask_launcher(parent, on, has_root):
     ))
 
 
-def ask_voice_assistant(parent, on):
-    """Explain the Voice Assistant. True if the user asked to switch it."""
+def ask_voice_assistant(parent, on, ask_voice=None):
+    """Explain the Voice Assistant. (whether the user asked to switch it, the
+    voice they chose for it or None). `ask_voice(parent)`: asked as it is
+    switched on, and None from it, for Back, stays in the dialog."""
     from voice import keys
 
-    return _asked(BackgroundFeatureDialog(
+    chosen = []
+
+    def choose_voice(dialog):
+        chosen[:] = [ask_voice(dialog)]
+        return chosen[0] is not None
+
+    asked = _asked(BackgroundFeatureDialog(
         parent, "Voice Assistant",
         background.ASSISTANT_ON if on else background.ASSISTANT_OFF,
         background.assistant_about(keys.saved(),
                                    background.assistant_download_mb()),
         "Turn &off the Voice Assistant" if on
         else "Turn &on the Voice Assistant",
+        before=choose_voice if ask_voice is not None and not on else None,
     ))
+    return asked, chosen[0] if asked and chosen else None

@@ -2965,7 +2965,9 @@ class MainFrame(wx.Frame):
 
     def _on_voice_assistant(self, _event=None):
         on = settings.ASSISTANT.get()
-        if not background_dialog.ask_voice_assistant(self, on):
+        asked, voice = background_dialog.ask_voice_assistant(
+            self, on, feature_switches.voice_question())
+        if not asked:
             return
         if not on and not settings.VOICE_INPUT.get():
             # Checked here as on Save in App settings. Only while nothing is
@@ -2976,7 +2978,7 @@ class MainFrame(wx.Frame):
                 wx.MessageBox(problem, "Voice key", wx.OK | wx.ICON_WARNING,
                               self)
                 return
-        self.set_background(settings.PROJECT_LAUNCHER.get(), not on)
+        self.set_background(settings.PROJECT_LAUNCHER.get(), not on, voice)
 
     def _on_project_launcher(self, _event=None):
         # No projects folder leaves the dialog's switch disabled and its text
@@ -2987,10 +2989,11 @@ class MainFrame(wx.Frame):
                                           bool(project_tools.projects_root())):
             self.set_background(not on, settings.ASSISTANT.get())
 
-    def set_background(self, launcher_on, assistant_on):
-        """The Tools menu's switches. Voice input stays as it is."""
+    def set_background(self, launcher_on, assistant_on, voice=None):
+        """The Tools menu's switches. Voice input stays as it is. `voice`: the
+        assistant's, when just chosen."""
         feature_switches.apply(self, launcher_on, assistant_on,
-                               report=self._background_report)
+                               report=self._background_report, voice=voice)
 
     def _background_report(self, problem, note):
         self.notify(problem or note, "Claudio in the background")
