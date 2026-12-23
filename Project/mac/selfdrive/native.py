@@ -90,9 +90,9 @@ _TAKES_NO_TEXT = {"AXButton", "AXCheckBox", "AXRadioButton", "AXPopUpButton",
                   "AXMenuButton", "AXDisclosureTriangle", "AXLink",
                   "AXMenuItem"}
 
-# The attributes a control answers for itself with, in the order tried.
 # How many steps `_step_towards` takes at most: a slider of 0 to 100 in ones.
 _MOST_STEPS = 100
+# The attributes a control answers for itself with, in the order tried.
 _OWN_STATE = ("AXValue", "AXSelected", "AXExpanded", "AXDisclosing")
 # Actions that press, best first. A row offers none of them and is chosen
 # by selecting it (System Settings' sidebar).

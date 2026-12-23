@@ -129,8 +129,8 @@ def voice_choice_words():
 
 
 def voice_input_download_mb(model):
-    """Megabytes voice input downloads at the first press of the voice key:
-    the speech recognition model `model`."""
+    """The size in megabytes of the speech recognition model `model`, which
+    voice input needs and downloads if it is not on disk."""
     from voice import models
 
     return models.DOWNLOAD_MB[model]

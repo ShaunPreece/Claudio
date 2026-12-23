@@ -347,7 +347,7 @@ def test_only_the_target_or_its_apps_dialog_counts_as_in_front(
     assert channel.is_front(Target("1", "Untitled")) is answer
 
 
-# ---- what the controls page in Safari found ---------------------------------
+# ---- a web page's controls ---------------------------------------------------
 
 def test_a_password_set_is_not_called_a_failure(channel, monkeypatch):
     """A password field never shows what is in it."""
@@ -384,7 +384,7 @@ def test_a_slider_that_ignores_its_value_is_moved_by_its_steps(channel,
     assert result.landed and "by its steps" in result.detail
 
 
-# ---- what the Mac controls window found -------------------------------------
+# ---- AppKit's controls -------------------------------------------------------
 
 def test_a_slider_is_given_a_number_not_text():
     assert native._typed_value("AXSlider", "70") == 70.0

@@ -9,7 +9,8 @@ narrows to. The Mac counterpart of `win/selfdrive/uia.py`'s reading half.
     inherited by everything read through it: a hung app costs a second per
     read, not the drive.
   - THE WALK IS CAPPED (`_WALK_LIMIT`): a web page or a long list runs to
-    tens of thousands of elements, and `containing` is the way past the cap.
+    tens of thousands of elements. `containing` gets past the limit on the
+    characters returned, not this one: it searches only what the walk visits.
 
 Needs the Accessibility permission, which Claudio asks for already
 (`stop_reader_permission`).
