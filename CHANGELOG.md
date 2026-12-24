@@ -6,6 +6,12 @@ This file is the single source: the build script extracts the section matching
 the version being built and shows it in the installer, so release notes are
 written once and cannot drift from what ships.
 
+## Not yet released
+
+- Fixed: pressing Continue to sign in no longer leaves the Sign in window not
+  responding on some installs of Claude Code. A command that took too long
+  could keep Claudio waiting for good; it is now stopped at its time limit.
+
 ## 1.1.1 - 23rd December 2026
 
 - Fixed: if you are already signed in, setup and Log in or change account ask

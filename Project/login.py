@@ -90,7 +90,7 @@ class Login:
             command = [exe, "auth", "login", "--claudeai"]
         self._before = updater.stored_login_signature()
         try:
-            self._process = subprocess.Popen(
+            process = subprocess.Popen(
                 command,
                 stdin=subprocess.PIPE, stdout=subprocess.PIPE,
                 stderr=subprocess.STDOUT,
@@ -98,6 +98,14 @@ class Login:
             )
         except OSError as exc:
             raise LoginError(f"Could not run Claude Code: {exc}") from exc
+        # start() runs off the UI thread, so Cancel can arrive while it is
+        # still finding Claude Code: the process must not outlive that.
+        with self._lock:
+            self._process = process
+            cancelled = self.cancelled
+        if cancelled:
+            self._kill()
+            return
         self._started_at = time.monotonic()
         threading.Thread(target=self._read, name="login-read",
                          daemon=True).start()
@@ -124,7 +132,8 @@ class Login:
     def cancel(self):
         """Stop the login. Credentials are untouched unless it already
         succeeded."""
-        self.cancelled = True
+        with self._lock:
+            self.cancelled = True
         self._kill()
 
     # ---- worker threads --------------------------------------------------

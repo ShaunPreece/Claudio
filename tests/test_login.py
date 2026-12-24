@@ -125,3 +125,16 @@ def test_cancelling_is_never_a_success(run):
     assert settle(lambda: attempt.finished, 5.0)
     assert attempt.succeeded is False
     assert attempt.cancelled
+
+
+def test_a_cancel_while_starting_leaves_no_process(tmp_path, monkeypatch):
+    """start() runs off the UI thread, so Cancel can come first."""
+    monkeypatch.setattr(login, "log", lambda _line: None)
+    monkeypatch.setattr(updater, "stored_login_signature", lambda: None)
+    script = tmp_path / "fake_claude.py"
+    script.write_text(_FAKE)
+    attempt = login.Login(on_change=lambda: None,
+                          command=[sys.executable, str(script), "wait"])
+    attempt.cancel()
+    attempt.start()
+    assert settle(lambda: attempt._process.poll() is not None, 5.0)

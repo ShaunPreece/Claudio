@@ -234,23 +234,34 @@ class _WaitingDialog(ThemedDialog):
         # it. The new name is what a user coming back here hears first, and it
         # is what tells them the browser is open behind.
         self.continue_btn.SetLabel(_WAITING)
+        # Claude Code runs hidden and hands the link on, so the browser is
+        # started by a process that is not in front, or is already running
+        # and receives it: either way Windows can open the page behind.
+        # Granted here, while this window is certainly in front.
+        foreground.let_any_take_front()
+        # OFF THE UI THREAD: starting the login can first have to find Claude
+        # Code, which may run `claude doctor` and npm, and a window waiting on
+        # them stops responding.
+        threading.Thread(target=self._start_login, name="signin-start",
+                         daemon=True).start()
+
+    def _start_login(self):
         # The browser's windows before the login starts, so the one the page
         # arrives in can be told apart.
         browser = foreground.default_browser()
         before = foreground.windows_of(browser) if browser else {}
-        # Claude Code runs hidden and hands the link on, so the browser is
-        # started by a process that is not in front, or is already running
-        # and receives it: either way Windows can open the page behind.
-        foreground.let_any_take_front()
+        login.log("starting Claude Code's sign-in")
         try:
             self.login.start()
         except login.LoginError as exc:
             login.log(f"could not start: {exc}")
-            self._end(FAILED, str(exc))
+            wx.CallAfter(self._start_failed, str(exc))
             return
-        threading.Thread(target=self._watch_for_browser,
-                         args=(browser, before), name="signin-browser",
-                         daemon=True).start()
+        self._watch_for_browser(browser, before)
+
+    def _start_failed(self, reason):
+        if self and self.outcome is None:
+            self._end(FAILED, reason)
 
     def _stop_asking(self):
         """From the question about keeping the account to the waiting stage

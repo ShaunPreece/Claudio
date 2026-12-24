@@ -55,6 +55,18 @@ def start_background():
         background.start_for_window()
 
 
+def account_check_line(status):
+    """What `claude auth status` answered, for signin.log, without the email
+    address or organisation: whether a free account was recognised, or why
+    nobody could be told apart from no account at all."""
+    if not isinstance(status, dict):
+        return "no answer"
+    if "error" in status:
+        return f"failed: {status['error']}"
+    return (f"loggedIn={status.get('loggedIn')} "
+            f"subscriptionType={status.get('subscriptionType')}")
+
+
 def account_opening(status):
     """The Sign in window's `Opening`, from `claude auth status` data, when
     somebody is signed in; None when nobody is, or it cannot be told, for the
@@ -127,6 +139,7 @@ class SignIn:
                    name="login-auth")
 
     def _sign_in(self, status):
+        login.log(f"account check: {account_check_line(status)}")
         try:
             self._open_window(status)
         finally:

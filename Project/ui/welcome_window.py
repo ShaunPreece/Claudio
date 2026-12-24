@@ -34,6 +34,7 @@ import wx
 import background
 import features
 import folder_links
+import login
 import permissions
 import settings
 import system_quit
@@ -371,6 +372,7 @@ class WelcomeWindow(ThemedDialog):
 
     def _sign_in(self, status):
         """`status` is `claude auth status` data, or None."""
+        login.log(f"account check: {sign_in.account_check_line(status)}")
         logged_in = isinstance(status, dict) and status.get("loggedIn") is True
         email = status.get("email") if isinstance(status, dict) else None
         free = updater.on_free_plan(status)

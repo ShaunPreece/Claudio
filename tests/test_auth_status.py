@@ -32,3 +32,20 @@ def test_the_cli_output_is_read_as_utf8():
                "sys.stdout.buffer.write('Soci\u00e9t\u00e9 \u044f'.encode('utf-8'))")
     result = updater._run([sys.executable, "-c", printer], timeout=30)
     assert result.stdout == "Soci\u00e9t\u00e9 \u044f"
+
+
+def test_a_timeout_ends_the_programs_a_command_started_too():
+    """A grandchild holding the pipes, as a program started through cmd.exe
+    does, must not turn the time limit into a hang."""
+    import subprocess
+    import time
+
+    import pytest
+
+    parent = ("import subprocess, sys, time; "
+              "subprocess.Popen([sys.executable, '-c', "
+              "'import time; time.sleep(20)']); time.sleep(20)")
+    began = time.monotonic()
+    with pytest.raises(subprocess.TimeoutExpired):
+        updater._run([sys.executable, "-c", parent], timeout=1)
+    assert time.monotonic() - began < 10

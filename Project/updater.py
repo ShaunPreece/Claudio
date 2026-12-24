@@ -8,7 +8,7 @@ import threading
 import time
 import typing
 
-from child_processes import NO_WINDOW
+from child_processes import NO_WINDOW, kill_tree
 
 
 if sys.platform == "win32":
@@ -166,18 +166,37 @@ def _run(cmd, timeout=180, via_cmd=False, cwd=None):
     UTF-8 is named because the default is the ANSI code page, which shows the
     CLI's UTF-8 as mojibake and raises UnicodeDecodeError on bytes cp1252
     leaves undefined (the 8F in the Cyrillic letter ya), an error no caller
-    catches."""
+    catches.
+
+    NOT subprocess.run's timeout, which kills only the process it started and
+    then waits for the pipes to close. Through cmd.exe that process is cmd,
+    and the program cmd started still holds the pipes, so the wait never
+    ends and the timeout hangs its caller for good. The whole tree is killed
+    instead, which closes them."""
     if via_cmd:
         cmd = shell_wrapped(cmd)
-    return subprocess.run(
+    process = subprocess.Popen(
         cmd,
         cwd=cwd,
-        capture_output=True,
+        stdout=subprocess.PIPE,
+        stderr=subprocess.PIPE,
         encoding="utf-8",
         errors="replace",
-        timeout=timeout,
         **NO_WINDOW,
     )
+    try:
+        stdout, stderr = process.communicate(timeout=timeout)
+    except subprocess.TimeoutExpired:
+        kill_tree(process.pid)
+        process.kill()
+        # Bounded too: a process taskkill cannot end would otherwise bring
+        # the same hang back. Its output is then abandoned.
+        try:
+            stdout, stderr = process.communicate(timeout=5)
+        except subprocess.TimeoutExpired:
+            stdout = stderr = None
+        raise subprocess.TimeoutExpired(cmd, timeout, stdout, stderr) from None
+    return subprocess.CompletedProcess(cmd, process.returncode, stdout, stderr)
 
 
 def run_cli(args, cwd=None, timeout=60):
@@ -297,14 +316,27 @@ def resolve_cli_exe():
 def _find_cli_exe():
     found = shutil.which("claude")
     if not found or looks_like_real_exe(found):
+        _log_found(found, "PATH")
         return found
     resolved = _doctor_reported_path()
+    how = "claude doctor"
     if not resolved:
+        how = "a known install folder"
         for candidate in _known_exe_locations():
             if looks_like_real_exe(candidate):
                 resolved = candidate
                 break
+    if not resolved:
+        how = "nothing better than the launcher on PATH"
+    _log_found(resolved or found, f"{how}, PATH having {found}")
     return resolved or found
+
+
+def _log_found(path, how):
+    """Which Claude Code the sessions run, and how it was found: the first
+    thing to know about a machine whose sessions or sign-in misbehave."""
+    from applog import log
+    log(f"{path or 'not found'}, from {how}", name="claude-code")
 
 
 _DOCTOR_LABELS = (
