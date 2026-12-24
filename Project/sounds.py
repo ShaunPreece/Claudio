@@ -227,10 +227,6 @@ _CUES = {
     "approval": [(988, 120), (740, 120), (988, 140)],
     # Something went wrong: a low buzz.
     "error": [(300, 220), (250, 220)],
-    # A key that does nothing in the conversation, usually a message typed
-    # there by mistake. One short note from the error buzz, as it plays for
-    # every such key.
-    "not_here": [(250, 90)],
     # A background task has finished or been stopped. Two even notes and a
     # higher one: unlike the reply's quick rise, and a failure plays the
     # error buzz instead.
@@ -413,6 +409,31 @@ def _shutter_frames(amplitude):
             + _click(0.030, amplitude * 1.1, rng, 0.4))
 
 
+def _rasp(freq, dur, amplitude, flutter=40.0):
+    """A raspy buzz peaking at `amplitude`: a sawtooth built from its first
+    harmonics, each at 1/h, so it stays clean of aliasing, under a tremolo at
+    `flutter` Hz that adds the rattle a plain tone lacks."""
+    n = int(_FRAMERATE * dur)
+    fn = max(1, int(_FRAMERATE * 0.006))
+    top = min(16, int(_FRAMERATE / 2 / freq))
+    wave_ = []
+    for i in range(n):
+        env = min(1.0, i / fn, (n - i) / fn)
+        t = i / _FRAMERATE
+        tremolo = 0.65 + 0.35 * math.sin(2 * math.pi * flutter * t)
+        wave_.append(env * tremolo * sum(
+            math.sin(2 * math.pi * freq * h * t) / h for h in range(1, top + 1)))
+    scale = amplitude / max(abs(v) for v in wave_)
+    return b"".join(struct.pack("<h", int(v * scale * 32767)) for v in wave_)
+
+
+def _not_here_frames(amplitude):
+    """A key that does nothing in the conversation, usually a message typed
+    there by mistake. Short, as it plays for every such key, and raspy, so it
+    reads as "wrong" without the length of the error buzz."""
+    return _rasp(160.0, 0.11, amplitude)
+
+
 def _tool_frames(amplitude):
     """Claude used a tool: one soft mallet tap peaking at about 60% of the
     other cues and decaying at once. A turn can use dozens, so it sits under
@@ -436,6 +457,7 @@ def _wind_down_frames(amplitude):
 # Cues that are not a sequence of tones, rendered by a function of amplitude.
 _SHAPED_CUES = {
     "drive_shutter": _shutter_frames,
+    "not_here": _not_here_frames,
     "tool": _tool_frames,
     "voice_cancel": _wind_down_frames,
     "voice_lock_listening": _still_listening_frames,
