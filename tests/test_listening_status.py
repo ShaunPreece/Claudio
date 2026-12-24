@@ -1,9 +1,13 @@
-"""While the listen lock talks to a window, its state field says so beside
-the message box's tint, so colour is never the only sign."""
+"""The status bar's state field. While the listen lock talks to a window, it
+says so beside the message box's tint, so colour is never the only sign; and
+the field is sized from its widest text, so nothing written there is cut off."""
 
+import ast
+from pathlib import Path
 from types import SimpleNamespace
 
 import pytest
+from helpers import PROJECT
 
 
 wx = pytest.importorskip("wx")
@@ -42,6 +46,39 @@ def test_the_state_field_follows_the_lock_and_keeps_its_own_text():
 
 def test_the_field_is_sized_for_its_longest_text_with_the_lock_on():
     assert main_frame.longest_status_texts()[0].endswith(LISTENING_STATUS)
+
+
+def _state_texts():
+    """Every string literal passed to a `set_status` call in the app."""
+    found = {}
+    for path in Path(PROJECT).rglob("*.py"):
+        tree = ast.parse(path.read_text(encoding="utf-8"))
+        for node in ast.walk(tree):
+            if (isinstance(node, ast.Call)
+                    and isinstance(node.func, ast.Attribute)
+                    and node.func.attr == "set_status"):
+                for arg in node.args:
+                    for part in ast.walk(arg):
+                        if (isinstance(part, ast.Constant)
+                                and isinstance(part.value, str)):
+                            found[part.value] = path.name
+    return found
+
+
+def test_no_state_text_is_wider_than_the_one_the_field_is_sized_from(app):
+    frame = wx.Frame(None)
+    try:
+        bar = frame.CreateStatusBar()
+        dc = wx.ClientDC(bar)
+        dc.SetFont(bar.GetFont())
+        limit = dc.GetTextExtent(main_frame.WIDEST_STATE).width
+        texts = _state_texts()
+        assert "Ready" in texts
+        wider = [f"{text!r} in {where}" for text, where in texts.items()
+                 if dc.GetTextExtent(text).width > limit]
+        assert wider == []
+    finally:
+        frame.Destroy()
 
 
 def test_menu_help_never_writes_the_state_field(app):

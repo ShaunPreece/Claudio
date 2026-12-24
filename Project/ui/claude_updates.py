@@ -320,7 +320,6 @@ class ClaudeUpdates:
             return
         # Set now, so a second request during the probe is refused.
         self.updating = True
-        self.frame.set_status("Getting ready to update Claude...")
         self._start_reassuring("updating")
         self._present(lambda d: d.start_running(_GETTING_READY),
                       _GETTING_READY)
@@ -367,7 +366,6 @@ class ClaudeUpdates:
         siblings = []
         if needs_unlock:
             siblings = [h for h in self._siblings() if h.pause_as_sibling()]
-        frame.set_status("Updating Claude...")
         offered = self._offered
 
         def work():
@@ -623,8 +621,7 @@ class ClaudeUpdates:
         try:
             outcome = claude_install.install(
                 frame, "Press Continue to start Claude.",
-                "The conversation has the command to install it yourself.",
-                frame.set_status)
+                "The conversation has the command to install it yourself.")
         finally:
             self.updating = False
         if not (outcome.installed or outcome.restart):
@@ -633,6 +630,9 @@ class ClaudeUpdates:
             frame.append("Install failed",
                          claude_install.failure_text(outcome.details))
         frame.transcript.focus_input()
+        if outcome.restart:
+            # Lasting, and said nowhere else once the install window closes.
+            frame.set_status("Restart required")
         if outcome.installed:
             frame.start_claude()
             # Does nothing while setup is still owed a step (sign-in skipped

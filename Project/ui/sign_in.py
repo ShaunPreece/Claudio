@@ -119,7 +119,6 @@ class SignIn:
         if self._under_way:
             return
         self._under_way = True
-        self.frame.set_status("Checking your account")
         self.frame.transcript.announce("Checking your account, please wait.")
         # Who is signed in first, as setup asks, so the window can say so.
         # A probe that fails opens it as if nobody were.
@@ -137,7 +136,6 @@ class SignIn:
         frame = self.frame
         if not frame:
             return
-        frame.show_state()
         opening = account_opening(status) or sign_in_dialog.Opening()
         # A conversation in progress is kept: it would be lost to a restart,
         # so the user is told how to move onto the new login instead.

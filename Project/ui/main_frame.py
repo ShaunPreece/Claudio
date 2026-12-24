@@ -226,7 +226,7 @@ def longest_status_texts():
     full = plan_usage.Snapshot("rejected", "five_hour",
                                [("five_hour", 1.0, None),
                                 ("seven_day", 1.0, None)])
-    return ["Getting ready to update Claude..." + LISTENING_STATUS,
+    return [WIDEST_STATE + LISTENING_STATUS,
             # Two hours: a turn that runs longer is rare enough to shorten.
             _elapsed_text(2 * 60 * 60 // ELAPSED_EVERY - 1),
             f"Mode: {mode}",
@@ -234,6 +234,11 @@ def longest_status_texts():
             f"Model: {pretty_model('claude-opus-5-5')} (last known), "
             f"{effort} effort"]
 
+
+# The state field is sized from this, so no state text may be wider: a
+# wider one squeezes every field on a narrow screen. Progress already shown
+# in a dialog stays out of the bar (tests/test_listening_status.py).
+WIDEST_STATE = "Turn stopped, see conversation"
 
 # Added to the state field while the listen lock talks to the window, beside
 # the message box's tint, which is never the only sign of it.
@@ -2253,7 +2258,7 @@ class MainFrame(wx.Frame):
             details = "; ".join(result.errors)
             self.append("System", problem + (f" Details: {details}" if details else ""))
             self.transcript.announce(problem)
-            self.set_status("Turn stopped, see conversation")
+            self.set_status(WIDEST_STATE)
             return
         if reason in turn_end.STOPPED:
             # Whatever came before it: thinking and tool calls count as a
@@ -3165,7 +3170,6 @@ class MainFrame(wx.Frame):
     def _on_account_info(self, _event=None):
         # `claude auth status` shells out, so it runs off the GUI thread, with
         # something said straight away.
-        self.set_status("Fetching account info")
         self.transcript.announce("Fetching account info, please wait.")
 
         run_off_ui(updater.auth_status, self._show_account_info,
@@ -3174,7 +3178,6 @@ class MainFrame(wx.Frame):
                    owner=self, name="account-info")
 
     def _show_account_info(self, data):
-        self.show_state()
         self._show_modal(AccountInfoDialog, data)
 
     def _on_user_guide(self, _event=None):

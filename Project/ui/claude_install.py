@@ -43,13 +43,10 @@ def failure_text(details):
     return text
 
 
-def install(parent, next_line, close_line="", on_status=None):
+def install(parent, next_line, close_line=""):
     """Install, in a window owned by `parent`. `next_line` follows "Claude
     Code is installed." and names the Continue button's next step;
-    `close_line` ends a failure's message, saying what Close leads to.
-    `on_status(text)` follows the state, for a window with a status bar."""
-    status = on_status or (lambda _text: None)
-    status("Installing Claude Code...")
+    `close_line` ends a failure's message, saying what Close leads to."""
     result = [Outcome(False, False, "", "")]
 
     def start(dialog):
@@ -66,7 +63,7 @@ def install(parent, next_line, close_line="", on_status=None):
         def done(got):
             ok, output, version = got
             result[0] = _finish(dialog, ok, output, version, next_line,
-                                close_line, status)
+                                close_line)
 
         run_off_ui(work, done,
                    lambda exc: done((False, f"The install could not be run: "
@@ -107,25 +104,22 @@ def failure_details(output):
     return "The error was: " + "\n".join(lines[-_SAID_LINES:])
 
 
-def _finish(dialog, ok, output, version, next_line, close_line, status):
+def _finish(dialog, ok, output, version, next_line, close_line):
     """Show the outcome in the install window. `version` is None when Claude
     Code is not usable from this process."""
     if version is not None:
-        status("Claude Code is installed")
         installed = (f"Claude Code {version} is installed." if version
                      else "Claude Code is installed.")
         dialog.finish("Claude Code installed", f"{installed} {next_line}",
                       "&Continue", complete=True)
         return Outcome(True, False, version, "")
     if ok:
-        status("Restart required")
         dialog.finish(
             "Restart required",
             "Claude Code was installed, but Claudio needs to be restarted to "
             "use it. Close Claudio and open it again.",
             "&Close", complete=True)
         return Outcome(False, True, "", "")
-    status("Install failed")
     log(f"Claude Code install failed: {(output or '').strip()[-2000:]}",
         name="claude-install")
     heading = ("Claude Code could not be installed. This is usually the "

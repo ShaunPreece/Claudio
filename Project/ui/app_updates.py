@@ -306,7 +306,6 @@ class AppUpdates:
         if self.offer is not None:
             self._decide(self.offer)
             return
-        self.frame.set_status("Checking for a Claudio update...")
         # SAID ONLY IF THE CHECK IS SLOW. See PROGRESS_AFTER_MS: a check that
         # answers normally beats this, so the user hears the answer and
         # nothing else.
@@ -381,9 +380,6 @@ class AppUpdates:
             checker.log("another window is open, so no start-up check")
             return
         self.offer = result.offer
-        if asked:
-            self.frame.show_state()
-
         if result.offer is not None:
             if asked:
                 # A user who ASKED goes straight to the decision: they chose a
@@ -477,7 +473,6 @@ class AppUpdates:
         # hears is the dialog's; this is the copy they can read back
         # afterwards.
         self._write(phrases.DOWNLOADING)
-        self.frame.set_status("Downloading the Claudio update...")
         # Behind the Cancel button the dialog has just focused, whose
         # announcement would otherwise cut this off.
         self._spoken.change(lambda dialog: None)
@@ -496,7 +491,6 @@ class AppUpdates:
             # Cancel was pressed while the sentence was being said.
             self.busy = False
             checker.log("cancelled before the download started")
-            self.frame.show_state()
             self._write(phrases.CANCELLED_DOWNLOAD)
             return
         folder = paths.updates_dir()
@@ -528,11 +522,9 @@ class AppUpdates:
         if outcome == downloader.CANCELLED:
             # Not a failure: the offer still stands, and the dialog has
             # already gone, since pressing Cancel is what closed it.
-            self.frame.show_state()
             self._write(phrases.CANCELLED_DOWNLOAD)
             return
 
-        self.frame.show_state()
         # A complete file that hashes wrong is the one case the signing scheme
         # exists to catch, and calling it a network problem would hide it.
         sentence = (phrases.WRONG_CHECKSUM
@@ -568,7 +560,6 @@ class AppUpdates:
         that fails is reported straight afterwards instead.
         """
         checker.log(f"{installer} is ready to run")
-        self.frame.set_status("Installing the Claudio update...")
         self._write(phrases.INSTALLING)
         # The controls go FIRST, so the warning is said with nothing left to
         # press, and after whatever the reader says as focus leaves them.
@@ -587,7 +578,6 @@ class AppUpdates:
             self._start_installer(offer, installer)
             return
         checker.log("cancelled after the download, so nothing was installed")
-        self.frame.show_state()
         # The verified installer is left where it is, as it is by a cancel
         # during the checksum: the offer still stands, and the next attempt
         # finds the file and skips the download.
@@ -612,7 +602,6 @@ class AppUpdates:
             checker.log(f"could not start {installer}: {exc}")
             settings.APP_UPDATE_INSTALLING.save("")
             restart.unregister()
-            self.frame.show_state()
             # Claudio has just promised to close, so the correction cannot
             # wait. The download is still on disk, so there is a way forward:
             # name it.
