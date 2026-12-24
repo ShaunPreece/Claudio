@@ -276,17 +276,33 @@ def _npm_global_roots():
     return [r for r in roots if os.path.isdir(r)]
 
 
+def _npm_exe_locations(root):
+    """Where npm's global `root` (a node_modules folder) keeps the real
+    executable. The per-platform package comes before the main package,
+    whose bin/ executable is only filled in by postinstall."""
+    scope = os.path.join(root, "@anthropic-ai")
+    return [*(os.path.join(scope, package, CLI_FILE)
+              for package in NPM_PLATFORM_PACKAGES),
+            os.path.join(scope, "claude-code", "bin", CLI_FILE)]
+
+
+def _beside_shim(shim):
+    """The real executable of the npm install that put `shim` on PATH, or
+    None. npm puts its global launchers in its prefix folder and the
+    packages in node_modules beside them, so this is the same copy PATH
+    runs, found with a few file checks."""
+    root = os.path.join(os.path.dirname(shim), "node_modules")
+    return next((path for path in _npm_exe_locations(root)
+                 if looks_like_real_exe(path)), None)
+
+
 def _known_exe_locations():
     """Real executable paths for the known install layouts, best first, for
-    when doctor cannot answer. The npm per-platform package comes before the
-    main package, whose bin/ executable is only filled in by postinstall."""
+    when doctor cannot answer."""
     out = [os.path.join(folder, CLI_FILE)
            for folder in install_dirs(_native_bin_dir())]
     for root in _npm_global_roots():
-        scope = os.path.join(root, "@anthropic-ai")
-        out.extend(os.path.join(scope, package, CLI_FILE)
-                   for package in NPM_PLATFORM_PACKAGES)
-        out.append(os.path.join(scope, "claude-code", "bin", CLI_FILE))
+        out.extend(_npm_exe_locations(root))
     return out
 
 
@@ -295,8 +311,11 @@ def resolve_cli_exe():
     installed at all.
 
     PATH's answer if it is already a real executable (native and the
-    system's package manager, at no cost), else doctor's, else the known
-    layouts. If all fail, the shim is
+    system's package manager, at no cost), else the npm package beside
+    PATH's launcher, else doctor's, else the known layouts. Doctor comes
+    after the file checks because it is a program run through cmd.exe,
+    which on some machines takes most of a minute or does not answer at
+    all. If all fail, the shim is
     returned rather than None: None means "not installed" and would offer an
     install on a machine that has Claude Code, while the shim fails in a
     diagnosable way.
@@ -322,6 +341,10 @@ def _find_cli_exe():
     if not found or looks_like_real_exe(found):
         _log_found(found, "PATH")
         return found
+    resolved = _beside_shim(found)
+    if resolved:
+        _log_found(resolved, f"the npm package beside {found}")
+        return resolved
     resolved = _doctor_reported_path()
     how = "claude doctor"
     if not resolved:
