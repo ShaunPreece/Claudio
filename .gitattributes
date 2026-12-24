@@ -1,3 +1,5 @@
 # Shell scripts run on the Mac, where a carriage return breaks every line.
 *.sh text eol=lf
 *.command text eol=lf
+# cmd.exe misreads labels and long lines in a batch file without carriage returns.
+*.bat text eol=crlf
