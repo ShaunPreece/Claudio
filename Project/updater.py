@@ -18,6 +18,7 @@ if sys.platform == "win32":
         LOCKED_WHILE_RUNNING,
         MANAGER,
         MANAGER_DESCRIPTION,
+        MANAGER_NAME,
         MANUAL_INSTALL,
         NPM_PLATFORM_PACKAGES,
         add_to_user_path,
@@ -27,6 +28,7 @@ if sys.platform == "win32":
         looks_like_real_exe,
         manager_check,
         manager_owns,
+        manager_remove_command,
         manager_update_command,
         npm_default_root,
         path_matches,
@@ -43,6 +45,7 @@ elif sys.platform == "darwin":
         LOCKED_WHILE_RUNNING,
         MANAGER,
         MANAGER_DESCRIPTION,
+        MANAGER_NAME,
         MANUAL_INSTALL,
         NPM_PLATFORM_PACKAGES,
         add_to_user_path,
@@ -52,6 +55,7 @@ elif sys.platform == "darwin":
         looks_like_real_exe,
         manager_check,
         manager_owns,
+        manager_remove_command,
         manager_update_command,
         npm_default_root,
         path_matches,
@@ -564,7 +568,57 @@ def installed_version():
     return match.group(1) if match else None
 
 
-def _ver_tuple(version):
+def version_of(path, timeout=15):
+    """(version, why) for the copy of Claude Code at `path`: its version and
+    "", or "" and why it gave none, as a phrase that follows "it"."""
+    try:
+        result = _run([path, "--version"], timeout=timeout,
+                      via_cmd=is_shim_path(path))
+    except subprocess.TimeoutExpired:
+        return "", f"did not answer within {timeout} seconds"
+    except (OSError, subprocess.SubprocessError) as exc:
+        return "", f"could not be run ({exc})"
+    match = re.search(r"(\d+\.\d+\.\d+)", result.stdout or "")
+    if match:
+        return match.group(1), ""
+    said = ((result.stderr or "").strip() or (result.stdout or "").strip())
+    said = said.splitlines()[-1] if said else ""
+    return "", (f"answered with an error ({said})" if said
+                else "gave no version")
+
+
+def remove_copy(method, path):
+    """Remove the copy of Claude Code at `path`, installed by `method` (as
+    `path_install_method` gives it). Returns (ok, output). Only the program
+    goes: Claude Code keeps the user's settings, conversations and sign-in in
+    its config folder (`paths.claude_config_dir`), which no copy owns."""
+    if method == "npm":
+        return _run_action(["npm", "uninstall", "-g", NPM_PKG], "npm",
+                           "removal", timeout=300, via_cmd=True)
+    if method == MANAGER:
+        command = manager_remove_command()
+        return _run_action(command, command[0], "removal", timeout=300)
+    if method == "native":
+        return _remove_native(path)
+    return False, "Claudio does not know how this copy was installed."
+
+
+def _remove_native(path):
+    """Anthropic's installer has no uninstall command. Its copy is the
+    launcher on PATH and the versions it keeps under ~/.local/share/claude;
+    ~/.claude, the config folder, is not part of it."""
+    versions = os.path.join(os.path.expanduser("~"), ".local", "share",
+                            "claude")
+    try:
+        os.remove(path)
+        if os.path.isdir(versions):
+            shutil.rmtree(versions)
+    except OSError as exc:
+        return False, f"Could not delete {exc.filename or path}: {exc.strerror}"
+    return True, ""
+
+
+def version_tuple(version):
     """'2.1.216' -> (2, 1, 216) for comparison. Returns () on anything
     unparseable so a bad string simply sorts lowest."""
     try:
@@ -626,11 +680,15 @@ def _doctor_install_method(doctor):
 
 
 def _path_install_method():
-    """Guess the install method from where claude resolves to. Only an
-    ambiguous path pays for asking npm."""
+    """Guess the install method from where claude resolves to."""
     path = shutil.which("claude")
-    if not path:
-        return None
+    return path_install_method(path) if path else None
+
+
+def path_install_method(path):
+    """Guess how the copy of Claude Code at `path` was installed: 'native',
+    `MANAGER`, 'npm' or 'other'. Only an ambiguous path pays for asking
+    npm."""
     low = path.lower()
     # Native installer: a standalone executable under ~/.local/bin.
     native = _native_bin_dir()
@@ -759,7 +817,7 @@ def _npm_check(current=None):
         current = installed_version()
     if not current:
         return UpdateCheck(UNKNOWN)
-    if _ver_tuple(latest) <= _ver_tuple(current):
+    if version_tuple(latest) <= version_tuple(current):
         return UpdateCheck(CURRENT)
     return UpdateCheck(AVAILABLE, latest)
 
@@ -782,7 +840,7 @@ def _native_check(doctor, current=None):
         current = installed_version()
     if not latest or not current:
         return UpdateCheck(UNKNOWN)
-    if _ver_tuple(latest) <= _ver_tuple(current):
+    if version_tuple(latest) <= version_tuple(current):
         return UpdateCheck(CURRENT)
     return UpdateCheck(AVAILABLE, latest)
 

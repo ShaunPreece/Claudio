@@ -9,8 +9,7 @@ import permissions
 import settings
 import updater
 from system_names import SHORTCUT_KEY
-from ui import account_info_dialog, sign_in_dialog
-from ui.worker import run_off_ui
+from ui import account_info_dialog, claude_health, sign_in_dialog
 
 
 # The terminal fallback opens Claude Code's own /login menu rather than
@@ -132,11 +131,19 @@ class SignIn:
             return
         self._under_way = True
         self.frame.transcript.announce("Checking your account, please wait.")
-        # Who is signed in first, as setup asks, so the window can say so.
-        # A probe that fails opens it as if nobody were.
-        run_off_ui(updater.auth_status, self._sign_in,
-                   lambda _exc: self._sign_in(None), owner=self.frame,
-                   name="login-auth")
+        # Who is signed in first, as setup asks, so the window can say so,
+        # from a health check that asks it. A check that fails opens the
+        # window as if nobody were signed in.
+        claude_health.check(self.frame, claude_health.SIGN_IN,
+                            then=self._checked)
+
+    def _checked(self, report):
+        if claude_health.stops_sign_in(report):
+            self._under_way = False
+            if self.frame:
+                self.frame.transcript.focus_input()
+            return
+        self._sign_in(report.account if report else None)
 
     def _sign_in(self, status):
         login.log(f"account check: {account_check_line(status)}")

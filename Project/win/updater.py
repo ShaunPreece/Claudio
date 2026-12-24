@@ -36,6 +36,8 @@ from paths import claude_config_dir
 CLI_FILE = "claude.exe"
 # The install method named after this system's own package manager.
 MANAGER = "winget"
+# The package manager by name, for a sentence.
+MANAGER_NAME = "winget"
 MANAGER_DESCRIPTION = "winget. Claudio updates it with winget."
 # npm's per-platform packages, which hold the real executable.
 NPM_PLATFORM_PACKAGES = ("claude-code-win32-x64", "claude-code-win32-arm64")
@@ -364,6 +366,11 @@ def manager_check(run):
             after = line.split(WINGET_ID, 1)[1].split()
             return after[1] if len(after) >= 3 else ""
     return None
+
+
+def manager_remove_command():
+    return ["winget", "uninstall", "--id", WINGET_ID, "-e", "--silent",
+            "--accept-source-agreements", "--disable-interactivity"]
 
 
 def manager_update_command():

@@ -8,7 +8,7 @@ import pytest
 
 import updater
 from helpers import Inline
-from ui import claude_updates
+from ui import claude_report_dialog, claude_updates
 
 
 class FakeWindow:
@@ -268,10 +268,10 @@ def test_the_report_is_the_installation_report(updates, monkeypatch):
             pass
 
     made = []
-    monkeypatch.setattr(claude_updates, "ClaudeReportDialog",
+    monkeypatch.setattr(claude_report_dialog, "ClaudeReportDialog",
                         lambda parent: made.append(FakeReport(parent))
                         or made[-1])
-    monkeypatch.setattr(claude_updates, "run_off_ui", Inline())
+    monkeypatch.setattr(claude_report_dialog, "run_off_ui", Inline())
     monkeypatch.setattr(updater, "installation_report",
                         lambda *args: "The report.")
     monkeypatch.setattr(claude_updates.wx, "CallAfter",

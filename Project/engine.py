@@ -510,7 +510,7 @@ class Engine:
         except Exception as exc:
             self._log_event("connect", ok=False, error=str(exc),
                             skip_user_config=self.skip_user_config)
-            self.on_event(ev.Error(self._startup_error_message(exc)))
+            self.on_event(ev.StartFailed(self._startup_error_message(exc)))
             # A stall's cure, dropping the user's config, changes what Claude
             # can do, so it is offered rather than applied. Never on a shim,
             # which config cannot cure, and never on a run that already skipped

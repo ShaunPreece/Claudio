@@ -76,6 +76,7 @@ from system_names import COMPUTER, EXIT_ITEM, OS_NAME, SHORTCUT_KEY, open_menu
 from ui import (
     app_updates,
     background_dialog,
+    claude_health,
     dark_mode,
     elicitation_dialog,
     feature_switches,
@@ -546,6 +547,7 @@ class MainFrame(wx.Frame):
             updater.forget_detection()
             updater.ensure_path()
         if updater.is_installed():
+            wx.CallAfter(claude_health.check_on_open, self)
             if resume:
                 self._launch_resume_reason = "resume after a Claudio update"
                 # Started by _startup_focus, through the same path as
@@ -1514,6 +1516,11 @@ class MainFrame(wx.Frame):
                 sounds.play("error")
                 self.append("Error", message)
                 self.set_status("Error, see conversation")
+            case ev.StartFailed(message):
+                sounds.play("error")
+                self.append("Error", message)
+                self.set_status("Error, see conversation")
+                claude_health.check(self, claude_health.SESSION_FAILED)
             case ev.Stopped(reason):
                 sounds.play("error")
                 because = f": {reason.rstrip('.')}" if reason else ""

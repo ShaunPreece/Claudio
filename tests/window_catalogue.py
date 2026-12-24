@@ -221,6 +221,7 @@ def windows():
     from ui.approval_dialog import ApprovalDialog
     from ui.background_dialog import BackgroundFeatureDialog
     from ui.choice_dialog import ChoiceDialog
+    from ui.claude_health import HealthDialog
     from ui.claude_report_dialog import ClaudeReportDialog
     from ui.commands_dialog import CommandsDialog
     from ui.copy_code_dialog import CopyCodeDialog
@@ -270,6 +271,13 @@ def windows():
         ("Claude Code update", _claude_update),
         ("Claude Code installation report",
          lambda: ClaudeReportDialog(None)),
+        ("Claude Code health, two copies", lambda: HealthDialog(
+            None, "Two copies of Claude Code",
+            "Claudio found two copies of Claude Code on this PC: one "
+            "installed with npm, version 1.0.30, and one from Anthropic's "
+            "installer, version 2.1.341.\n\nClaudio is using the npm copy, "
+            "which is out of date.\n\nRemoving the npm copy is safe to do.",
+            "&Remove the npm copy", "&Keep both")),
         ("Commands", lambda: CommandsDialog(
             None, slash_commands.all_commands(_COMMANDS))),
         ("Copy code", lambda: CopyCodeDialog(

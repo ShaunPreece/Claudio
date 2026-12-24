@@ -8,6 +8,16 @@ written once and cannot drift from what ships.
 
 ## Not yet released
 
+- New: Claudio checks the Claude Code on your PC when setup signs you in,
+  when you choose Log in or change account, when Claude does not start, after
+  a Claude Code update, and when a window opens after Claude Code has changed.
+  If Claude Code does not answer, is too old to use, cannot say who is signed
+  in, or has a second copy installed, Claudio says so with the fix. A second
+  copy can be removed from there, and nothing you have done is lost.
+- Fixed: after Alt+Tab back to Claudio, the screen reader sometimes said
+  nothing for the keys you pressed, because Windows' app switcher reported
+  itself in front after Claudio. Claudio now tells the screen reader where
+  the focus is again.
 - Fixed: pressing Continue to sign in no longer leaves the Sign in window not
   responding on some installs of Claude Code. A command that took too long
   could keep Claudio waiting for good; it is now stopped at its time limit.

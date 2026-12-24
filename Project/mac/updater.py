@@ -22,6 +22,8 @@ import subprocess
 
 CLI_FILE = "claude"
 MANAGER = "homebrew"
+# The package manager by name, for a sentence.
+MANAGER_NAME = "Homebrew"
 MANAGER_DESCRIPTION = "Homebrew. Claudio updates it with Homebrew."
 NPM_PLATFORM_PACKAGES = ("claude-code-darwin-arm64", "claude-code-darwin-x64")
 INSTALLER_TOOL = "the shell"
@@ -235,6 +237,10 @@ def manager_check(run):
         if cask.get("name") == CASK and cask.get("current_version"):
             return cask["current_version"]
     return ""
+
+
+def manager_remove_command():
+    return [_brew(), "uninstall", "--cask", CASK]
 
 
 def manager_update_command():

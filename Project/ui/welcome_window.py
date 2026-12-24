@@ -43,6 +43,7 @@ from applog import log
 from focus_log import FocusLog
 from ui import (
     announce,
+    claude_health,
     claude_install,
     feature_switches,
     sign_in,
@@ -63,7 +64,6 @@ from ui.permission_setup import (
     close_settings_if_opened,
 )
 from ui.voice_setup import NOT_READY
-from ui.worker import run_off_ui
 from voice import keys as voice_keys
 
 
@@ -365,10 +365,22 @@ class WelcomeWindow(ThemedDialog):
         return outcome.installed or outcome.restart
 
     def _probe_account(self):
-        # A probe that fails is treated as signed out, so the sign-in step is
-        # offered rather than setup stopping.
-        run_off_ui(updater.auth_status, self._sign_in, lambda _exc: self._sign_in(None),
-                   owner=self, name="setup-auth")
+        # Who is signed in, from a health check that asks it. A check that
+        # fails is treated as signed out, so the sign-in step is offered
+        # rather than setup stopping.
+        claude_health.check(self, claude_health.SIGN_IN, then=self._checked)
+
+    def _checked(self, report):
+        if not self:
+            return
+        if claude_health.stops_sign_in(report):
+            # Asked again at the next launch, as SIGN_IN_OFFERED is not set.
+            self.record.later.append(
+                "Signing in, once Claude Code is working. Setup offers it the "
+                "next time you open Claudio.")
+            wx.CallAfter(self._advance)
+            return
+        self._sign_in(report.account if report else None)
 
     def _sign_in(self, status):
         """`status` is `claude auth status` data, or None."""

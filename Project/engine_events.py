@@ -192,6 +192,13 @@ class Error:
 
 
 @dataclass(frozen=True, slots=True)
+class StartFailed:
+    """The CLI could not be started or did not answer initialize. `message`
+    says why, for the conversation."""
+    message: str
+
+
+@dataclass(frozen=True, slots=True)
 class Stopped:
     """The CLI went away without being asked to, so nothing more can be sent.
     `reason` is the SDK's account, "" when the CLI just ended."""
@@ -216,7 +223,7 @@ EngineEvent = (
     | CommandOutput | TextDelta | TextBlockEnd | Thinking | ToolUse
     | ToolResult | System | Task | Prompt | RemotePrompt | PermissionMode
     | PermissionModeRefused | ModelRefused | RateLimit | TurnResult | Error
-    | Stopped | StartupTimeout
+    | StartFailed | Stopped | StartupTimeout
     | CliShimBlocked
 )
 

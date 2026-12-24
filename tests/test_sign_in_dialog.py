@@ -399,8 +399,8 @@ def test_the_command_given_twice_opens_one_window(monkeypatch):
     """The account check takes seconds, and the second answer would arrive
     inside the first window's modal loop."""
     probes, opened, said = [], [], []
-    monkeypatch.setattr(sign_in, "run_off_ui",
-                        lambda _work, done, *_a, **_k: probes.append(done))
+    monkeypatch.setattr(sign_in.claude_health, "check",
+                        lambda _parent, _when, then: probes.append(then))
     command = sign_in.SignIn(SimpleNamespace(
         set_status=lambda _text: None, show_state=lambda: None, cwd=None,
         engine=None, conversation_in_progress=lambda: False,

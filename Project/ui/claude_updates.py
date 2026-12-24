@@ -29,8 +29,8 @@ import updater
 from applog import log
 from spoken import count_of
 from system_names import COMPUTER
-from ui import claude_install, sign_in
-from ui.claude_report_dialog import ClaudeReportDialog
+from ui import claude_health, claude_install, sign_in
+from ui.claude_report_dialog import show_report
 from ui.claude_update_dialog import ClaudeUpdateDialog
 from ui.spoken_steps import STILL_EVERY_SECONDS, SpokenSteps, still_line
 from ui.worker import run_off_ui
@@ -290,22 +290,7 @@ class ClaudeUpdates:
         self.show_report(self.dialog, current, check)
 
     def show_report(self, parent, version=None, check=None):
-        """The report window, until it is closed. `version` and `check` are
-        what a check has just found, so the report does not probe them
-        again: winget's check alone can take a minute."""
-        dialog = ClaudeReportDialog(parent)
-
-        def build():
-            return updater.installation_report(version, check)
-
-        run_off_ui(build, dialog.set_report,
-                   lambda exc: dialog.set_report(
-                       f"The installation report could not be built: {exc}"),
-                   owner=dialog, name="claude-installation-report")
-        try:
-            dialog.ShowModal()
-        finally:
-            dialog.Destroy()
+        show_report(parent, version, check)
 
     # ---- the update --------------------------------------------------------
 
@@ -460,6 +445,10 @@ class ClaudeUpdates:
         self.frame.notify(message)
         self._present(lambda d: d.finish(title, message, details=not ok),
                       message)
+        # The update can leave a copy that no longer answers, or show that
+        # it went to a different copy from the one in use. The answer waits
+        # for the update window to close.
+        claude_health.check(self.frame, claude_health.AFTER_UPDATE)
 
     def _windows_to_pause(self, answers, others):
         """The other Claudio windows to pause for the update, or None when it
