@@ -8,6 +8,9 @@ written once and cannot drift from what ships.
 
 ## Not yet released
 
+- Fixed: updating no longer fails with "Claudio could not be closed" when
+  the background Claudio from an earlier beta keeps running. Setup now ends
+  a Claudio that stays open after being asked to close.
 - New: typing in the conversation plays a short buzz for any key that does
   nothing there, so a message typed while still in the conversation is
   noticed. The single-letter keys, such as H, are unchanged. The buzz is

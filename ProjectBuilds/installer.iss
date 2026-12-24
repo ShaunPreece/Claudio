@@ -190,6 +190,30 @@ begin
   end;
 end;
 
+{ Ends every Claudio still running from this install, with the programs it
+  started, for when CloseRunningClaudio has not closed it. Restart Manager
+  takes a Claudio's yes to closing as success even when it then stays open:
+  the background Claudio of versions before 1.0.0 answers yes and only hides,
+  so the forced shutdown never runs and its files stay loaded. Matched by the
+  full path, so a Claudio installed elsewhere is left alone; taskkill /T takes
+  the Claude Code processes under it too. }
+procedure EndClaudioLeftRunning;
+var
+  ExePath: String;
+  ResultCode: Integer;
+begin
+  ExePath := ExpandConstant('{app}\{#AppExeName}');
+  { Single quotes doubled, for the PowerShell string it goes in. }
+  StringChangeEx(ExePath, '''', '''''', True);
+  Log('Claudio is still running after being asked to close, so it is ended.');
+  if not Exec('powershell.exe',
+      '-NoProfile -NonInteractive -Command "Get-CimInstance Win32_Process | '
+        + 'Where-Object { $_.ExecutablePath -eq ''' + ExePath + ''' } | '
+        + 'ForEach-Object { taskkill.exe /F /T /PID $_.ProcessId }"',
+      '', SW_HIDE, ewWaitUntilTerminated, ResultCode) then
+    Log(Format('Claudio could not be ended: %d.', [ResultCode]));
+end;
+
 procedure EndClaudioSession;
 begin
   if ClaudioSessionOpen then
@@ -401,6 +425,8 @@ begin
   begin
     CloseRunningClaudio;
     if not BundleFree then
+      EndClaudioLeftRunning;
+    if not BundleFree then
     begin
       EndClaudioSession;
       Result := 'Claudio, or a program started from it, is still running and '
@@ -499,6 +525,8 @@ begin
   if CurUninstallStep = usUninstall then
   begin
     CloseRunningClaudio;
+    if not FileFree(ExpandConstant('{app}\{#AppExeName}')) then
+      EndClaudioLeftRunning;
     EndClaudioSession;
   end;
   if CurUninstallStep <> usPostUninstall then
