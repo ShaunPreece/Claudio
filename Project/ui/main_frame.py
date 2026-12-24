@@ -46,6 +46,7 @@ import rewind
 import settings
 import slash_commands
 import sounds
+import startup_trace
 import stop_reader_permission
 import tasks
 import todo_list
@@ -1530,6 +1531,7 @@ class MainFrame(wx.Frame):
 
     def _on_ready(self):
         resume_trace.finished(resume_trace.READY, "the CLI reports ready")
+        startup_trace.finished("Claude ready")
         self.set_status("Ready")
         # Before any turn there is already a context: the system prompt,
         # the tools and the CLAUDE.md files. Asking now means the field

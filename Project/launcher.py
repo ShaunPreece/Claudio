@@ -10,7 +10,9 @@ sharing a process would all freeze behind one window's approval dialog.
 import os
 import subprocess
 import sys
+import time
 
+import startup_trace
 from child_processes import DETACHED
 
 
@@ -64,6 +66,7 @@ def launch_new_instance(folder, remote_control=False, handed_over=None):
         env[REMOTE_CONTROL_ENV] = "1"
     else:
         env.pop(REMOTE_CONTROL_ENV, None)
+    env[startup_trace.ASKED_AT_ENV] = repr(time.time())
 
     # The new copy reads its folder from CLAUDE_START_DIR.
     cmd = app_command()

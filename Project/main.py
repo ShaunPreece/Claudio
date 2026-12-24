@@ -7,6 +7,12 @@ launcher passes in (or the current directory). Another folder opens from the
 Projects menu, in a window of its own.
 """
 
+import time
+
+# Before the app's imports, which are most of a window's start-up
+# (`startup_trace`).
+_PROCESS_BEGAN = time.time()
+
 import multiprocessing
 import os
 import sys
@@ -32,12 +38,14 @@ import autostart
 import crash_log
 import display_scaling
 import engine
+import foreground
 import launcher
 import paths
 import peers
 import saved_windows
 import settings
 import sounds
+import startup_trace
 import updater
 from child_processes import hide_child_consoles, stop_bundle_leaking_to_children
 from locks import claim_background
@@ -103,6 +111,7 @@ def _open_main_window(remote_control, after_setup=False):
     frame = MainFrame(cwd=_default_start_dir(after_setup),
                       remote_control=remote_control,
                       resume=restart.resume_argument(sys.argv[1:]))
+    startup_trace.mark("window built")
     frame.Show()
     # Show() ALONE DOES NOT PUT THE WINDOW IN FRONT. Every window after the
     # first is its own process, and one with no input history is refused the
@@ -110,10 +119,17 @@ def _open_main_window(remote_control, after_setup=False):
     # still there. `accept_foreground` asks; `launcher.grant_foreground`,
     # called by whoever started this process, makes the ask work.
     launcher.accept_foreground(frame)
+    _trace_front("shown")
+    # A second later as well: a window can reach the front and then lose it.
+    wx.CallLater(1000, _trace_front, "a second later")
     # AFTER the frame, which is what registers this process on the peers
     # pipe: the background counts the open windows from those pipes, and
     # asked a moment too early it finds none and stands down.
     sign_in.start_background()
+
+
+def _trace_front(when):
+    startup_trace.front(os.getpid(), foreground.front_window(), when)
 
 
 def _start_after_setup(remote_control, reopen, done):
@@ -179,6 +195,7 @@ def main():
         if host.start(show_assistant=show_assistant):
             app.MainLoop()
     else:
+        startup_trace.begin(_PROCESS_BEGAN)
         if launcher.FROM_SETUP_ARG in sys.argv[1:]:
             launcher.claim_foreground()
         if sign_in.setup_needed():
