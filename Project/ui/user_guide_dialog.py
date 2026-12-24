@@ -454,6 +454,11 @@ seconds of a reply, so a short reply leaves the status bar unchanged.
 [Windows] They work from the Send and Stop buttons too, and take you into the
 [Windows] conversation: H goes to the first message and Shift+H to the latest.
 [Windows]
+[Windows] Any other letter, number or symbol typed in the conversation plays a short
+[Windows] buzz, as it does nothing there: it usually means you meant to be in the
+[Windows] message box, which Ctrl+E takes you to. The buzz can be turned off in App
+[Windows] settings with the other sound cues.
+[Windows]
 [Windows] Links and code read as ordinary text. A code block starts with a line saying
 [Windows] how many lines it has and ends with "End of code". With the cursor on a link,
 [Windows] Enter opens it in your normal web browser and Claudio says so, since nothing in

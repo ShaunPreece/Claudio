@@ -19,6 +19,7 @@ in the window. Every other shortcut is an ordinary menu accelerator.
 import wx
 
 import settings
+import sounds
 from chat.model import Transcript
 from ui import announce, chat_control, dark_mode
 from ui import window_chrome as chrome
@@ -249,8 +250,21 @@ class NativeTranscript(TranscriptBase):
         elif (key < 128 and chr(key) in LETTERS and not (ctrl or alt)
               and focus in (self.chat, self.send, self.stop)):
             self._jump(chr(key), -1 if shift else 1)
+        elif focus is self.chat and self._is_stray_key(key, ctrl or alt):
+            sounds.play("not_here")
         else:
             event.Skip()
+
+    @staticmethod
+    def _is_stray_key(key, modified):
+        """Whether `key`, pressed in the transcript, is typing that does
+        nothing there: a character the read-only transcript ignores, usually
+        a message typed after reading with the keyboard still in the
+        conversation. The screen reader echoes it as if it had been typed,
+        so the cue is the only sign it went nowhere. The quick navigation
+        letters (`LETTERS`) answer for themselves and are never stray."""
+        return (not modified and 32 <= key < 127
+                and chr(key).upper() not in LETTERS)
 
     def _on_chat_key(self, event):
         key = event.GetKeyCode()

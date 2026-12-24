@@ -8,6 +8,10 @@ written once and cannot drift from what ships.
 
 ## Not yet released
 
+- New: typing in the conversation plays a short buzz for any key that does
+  nothing there, so a message typed while still in the conversation is
+  noticed. The single-letter keys, such as H, are unchanged. The buzz is
+  among the sound cues in App settings.
 - New: Claudio checks the Claude Code on your PC when setup signs you in,
   when you choose Log in or change account, when Claude does not start, after
   a Claude Code update, and when a window opens after Claude Code has changed.

@@ -63,6 +63,7 @@ CUES_IN_ORDER = [
     ("working",  "Claude started working"),
     ("approval", "Approval needed"),
     ("error",    "Error"),
+    ("not_here", "Typing in the conversation, not the message box"),
     ("task_done", "Background task finished"),
     ("tool",     "Claude used a tool"),
     ("thinking", "Thinking"),
@@ -226,6 +227,10 @@ _CUES = {
     "approval": [(988, 120), (740, 120), (988, 140)],
     # Something went wrong: a low buzz.
     "error": [(300, 220), (250, 220)],
+    # A key that does nothing in the conversation, usually a message typed
+    # there by mistake. One short note from the error buzz, as it plays for
+    # every such key.
+    "not_here": [(250, 90)],
     # A background task has finished or been stopped. Two even notes and a
     # higher one: unlike the reply's quick rise, and a failure plays the
     # error buzz instead.

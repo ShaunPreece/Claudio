@@ -417,3 +417,13 @@ def test_the_message_box_is_tinted_while_the_lock_talks_here(made):
     assert view.msg.GetBackgroundColour() == wx.Colour(*palette["listening"])
     view.set_listening(False)
     assert view.msg.GetBackgroundColour() == wx.Colour(*palette["field"])
+
+
+def test_typing_that_does_nothing_in_the_transcript_is_stray():
+    stray = NativeTranscript._is_stray_key
+    assert stray(ord("W"), False) and stray(ord("5"), False)
+    assert stray(ord(" "), False) and stray(ord("?"), False)
+    # The quick navigation letters, and anything with Ctrl or Alt.
+    assert not stray(ord("H"), False) and not stray(ord("2"), False)
+    assert not stray(ord("W"), True)
+    assert not stray(wx.WXK_DOWN, False) and not stray(wx.WXK_NUMPAD5, False)
