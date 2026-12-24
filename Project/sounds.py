@@ -429,9 +429,10 @@ def _rasp(freq, dur, amplitude, flutter=40.0):
 
 def _not_here_frames(amplitude):
     """A key that does nothing in the conversation, usually a message typed
-    there by mistake. Short, as it plays for every such key, and raspy, so it
-    reads as "wrong" without the length of the error buzz."""
-    return _rasp(160.0, 0.11, amplitude)
+    there by mistake. Short and at half the other cues' level, as it plays
+    for every such key, and raspy, so it reads as "wrong" without the length
+    of the error buzz."""
+    return _rasp(160.0, 0.11, amplitude * 0.5)
 
 
 def _tool_frames(amplitude):
