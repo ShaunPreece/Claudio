@@ -50,7 +50,7 @@ import updater
 from child_processes import hide_child_consoles, stop_bundle_leaking_to_children
 from locks import claim_background
 from selfupdate import restart
-from ui import dark_mode, sign_in, window_chrome
+from ui import dark_mode, focus_resync, sign_in, window_chrome
 from ui.background_host import BackgroundHost
 from ui.main_frame import MainFrame
 from ui.welcome_window import WelcomeWindow
@@ -187,6 +187,7 @@ def main():
     app = ClaudioApp()
     window_chrome.use_light_native_controls(app)
     window_chrome.name_app(app)
+    focus_resync.start()
     dark_mode.set_theme(
         window_chrome.resolve_theme(settings.THEME.get()))
     if in_background:
