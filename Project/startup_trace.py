@@ -21,17 +21,23 @@ from applog import log
 ASKED_AT_ENV = "CLAUDIO_ASKED_AT"
 
 _started = None
+_steps_over = False
 
 
 def _line(text):
     log(f"{os.getpid()} {text}", name="launch")
 
 
+def _timed_line(text, at=None):
+    _line(f"{(at or time.time()) - _started:6.2f}s  {text}")
+
+
 def begin(process_began):
     """Start the clock. `process_began` is the time.time() taken before the
     app's imports, so the first line separates starting Python from loading
     the app."""
-    global _started
+    global _started, _steps_over
+    _steps_over = False
     asked = os.environ.pop(ASKED_AT_ENV, "")
     try:
         _started = float(asked)
@@ -48,24 +54,29 @@ def begin(process_began):
 def mark(step, at=None):
     """Note a step, with the seconds since `begin`. Silent once `finished`,
     or if nothing began, so later restarts of the engine write nothing."""
-    if _started is None:
+    if _started is None or _steps_over:
         return
-    _line(f"{(at or time.time()) - _started:6.2f}s  {step}")
+    _timed_line(step, at)
 
 
 def front(own_pid, front_window, when):
     """Whether this process's window holds the front, and what does if not.
-    `front_window` is `foreground.front_window()`'s (handle, pid, title)."""
+    `front_window` is `foreground.front_window()`'s (handle, pid, title).
+
+    Written after `finished` too: Claude is often ready before the later check
+    that the window kept the front."""
+    if _started is None:
+        return
     if front_window is None:
-        mark(f"{when}: nothing in front")
+        _timed_line(f"{when}: nothing in front")
     elif front_window[1] == own_pid:
-        mark(f"{when}: this window is in front")
+        _timed_line(f"{when}: this window is in front")
     else:
-        mark(f"{when}: NOT in front, {front_window[2]!r} "
-             f"(pid {front_window[1]}) is")
+        _timed_line(f"{when}: NOT in front, {front_window[2]!r} "
+                    f"(pid {front_window[1]}) is")
 
 
 def finished(step):
-    global _started
+    global _steps_over
     mark(step)
-    _started = None
+    _steps_over = True

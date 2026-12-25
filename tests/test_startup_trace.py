@@ -14,6 +14,7 @@ def lines(monkeypatch):
     monkeypatch.setattr(startup_trace, "log",
                         lambda line, name: written.append((name, line)))
     monkeypatch.setattr(startup_trace, "_started", None)
+    monkeypatch.setattr(startup_trace, "_steps_over", False)
     return written
 
 
@@ -53,6 +54,23 @@ def test_front_names_what_holds_it(lines, monkeypatch):
         "  0.00s  shown: this window is in front",
         "  0.00s  a second later: NOT in front, 'Other' (pid 9) is",
         "  0.00s  late: nothing in front"]
+
+
+def test_front_still_written_once_finished(lines, monkeypatch):
+    monkeypatch.delenv(startup_trace.ASKED_AT_ENV, raising=False)
+    now = [10.0]
+    monkeypatch.setattr(startup_trace.time, "time", lambda: now[0])
+    startup_trace.begin(10.0)
+    startup_trace.finished("Claude ready")
+    now[0] = 11.5
+    startup_trace.front(7, (2, 9, "Other"), "a second later")
+    assert _texts(lines)[-1] == (
+        "  1.50s  a second later: NOT in front, 'Other' (pid 9) is")
+
+
+def test_front_silent_if_nothing_began(lines):
+    startup_trace.front(7, None, "shown")
+    assert lines == []
 
 
 def test_silent_once_finished(lines, monkeypatch):
