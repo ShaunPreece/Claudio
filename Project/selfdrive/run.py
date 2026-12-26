@@ -86,8 +86,8 @@ class Run:
     `answer(action)` to press a button of the dialog open now, returning
     whether one was open, and `close()`, callable from any thread.
     `choose(action)` is called once, on the UI thread, with a `choices`
-    answer. A drive cannot begin without
-    one: a pause with nothing on screen could never be resumed.
+    answer. A drive cannot begin without one: a pause with nothing on screen
+    could never be resumed.
 
     `on_abort` is called the instant the user chooses Stop, so the caller can
     cancel the turn: STOPPING THE GATE IS NOT STOPPING THE RUN.

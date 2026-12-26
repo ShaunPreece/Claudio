@@ -337,7 +337,6 @@ class ClaudeUpdates:
         self._present(lambda d: d.finish(title, sentence), sentence)
 
     def _run_update(self, needs_unlock, answers, others):
-        frame = self.frame
         windows = []
         if needs_unlock:
             windows = self._windows_to_pause(answers, others)
