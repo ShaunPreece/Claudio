@@ -718,8 +718,6 @@ def test_the_hint_list_read_back_is_not_speech():
 
 
 def test_the_hint_list_read_back_is_logged_as_such():
-    from types import SimpleNamespace
-
     from voice.recognizer import Recognizer
 
     recognizer = Recognizer.__new__(Recognizer)

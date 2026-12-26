@@ -192,7 +192,7 @@ def test_the_mac_asks_only_for_what_the_features_need(monkeypatch):
 
 
 @pytest.mark.skipif(sys.platform != "darwin", reason="macOS's permissions")
-def test_the_macs_real_steps_build(monkeypatch):
+def test_the_macs_real_steps_build():
     """Built for real, as setup and the Permissions tab build them: every
     check is a read, so nothing is asked of macOS."""
     from mac import permissions

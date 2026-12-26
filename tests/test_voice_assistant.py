@@ -10,6 +10,7 @@ import engine_events as ev
 import peers
 from engine import Engine
 from history import format_session_messages
+from ui.claude_updates import PAUSED_FOR_UPDATE
 from ui.voice_turns import VoiceTurns
 from voice import commands, prompt
 
@@ -328,6 +329,7 @@ class FreshFrame(FakeFrame):
     def __init__(self, busy=False):
         super().__init__(busy)
         self.fresh = 0
+        self.updates = SimpleNamespace(paused=False)
 
     def new_conversation(self):
         self.fresh += 1
@@ -347,6 +349,14 @@ def test_saying_new_conversation_starts_one_and_sends_nothing():
     assert frame.fresh == 1
     assert frame.sent == []
     assert speaker.said == ["New conversation."]
+
+
+def test_no_new_conversation_is_claimed_while_paused_for_an_update():
+    turns, frame, speaker = fresh_assistant()
+    frame.updates.paused = True
+    turns.heard("New conversation.")
+    assert frame.fresh == 0
+    assert speaker.said == [PAUSED_FOR_UPDATE]
 
 
 def test_a_request_after_a_quiet_spell_starts_afresh():

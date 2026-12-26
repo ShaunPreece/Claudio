@@ -50,6 +50,10 @@ _GETTING_READY = "Getting ready to update Claude Code."
 
 LOG_NAME = "claude_update"
 
+# Said for anything that would start another Claude while one is paused.
+PAUSED_FOR_UPDATE = ("Claude is being updated. Try again when the update has "
+                     "finished.")
+
 NOT_INSTALLED = (
     "Claude Code is not installed, so this window can't start a "
     "conversation yet. When you are ready, open the Claude menu and "
@@ -346,7 +350,11 @@ class ClaudeUpdates:
         # They include the claude.exe of any other window in this process,
         # which is why those pause too: waited on while still running, they
         # would be terminated as stragglers.
-        own_pids = self._pause_engine() if needs_unlock else []
+        own_pids, tasks_ended = (self._pause_engine() if needs_unlock
+                                 else ([], ""))
+        if tasks_ended:
+            # Kept after the update window, which says it too, has closed.
+            self.frame.append("System", tasks_ended)
         siblings = []
         if needs_unlock:
             siblings = [h for h in self._siblings() if h.pause_as_sibling()]
@@ -407,6 +415,8 @@ class ClaudeUpdates:
                 "minutes. Claude is paused in every Claudio window, and each "
                 "conversation carries on when the update finishes."
             )
+            if tasks_ended:
+                running += " " + tasks_ended
         elif self._offered:
             running = (
                 f"Installing Claude Code {self._offered}. This can take a few "
@@ -513,16 +523,22 @@ class ClaudeUpdates:
     def _pause_engine(self):
         """Stop this window's Claude so its claude.exe can be replaced.
         Returns the claude.exe pids to wait for, captured before the shutdown
-        so they are exactly this window's."""
+        so they are exactly this window's, and a sentence on the background
+        tasks that ended with it, or ""."""
         frame = self.frame
         pids = updater.own_claude_pids(os.getpid())
+        running = sum(task.running for task in frame.tasks.background())
+        tasks_ended = (
+            f"{count_of(running, 'background task')} "
+            f"{'was' if running == 1 else 'were'} stopped for the update."
+            if running else "")
         self.paused = True
         self._resume_id = frame.session_id
         self._had_engine = frame.engine is not None
         if frame.engine:
             frame.remote.on_engine_paused()
             frame.drop_engine()
-        return pids
+        return pids, tasks_ended
 
     def _resume_engine(self, notice=None):
         if not self.paused:
@@ -582,12 +598,13 @@ class ClaudeUpdates:
         # Gates this window's own update actions until the resume.
         self.updating = True
         self._paused_by_peer = True
-        pids = self._pause_engine()
+        pids, tasks_ended = self._pause_engine()
         self.frame.set_status("Paused for a Claude update")
-        self.frame.notify(
+        notice = (
             "Claude is paused while another Claudio window installs a Claude "
             "update. This conversation carries on when the update finishes, "
             "and anything you type meanwhile is sent then.")
+        self.frame.notify(f"{notice} {tasks_ended}" if tasks_ended else notice)
         return {"paused": True, "pids": pids}
 
     def _end_peer_pause(self, notice):

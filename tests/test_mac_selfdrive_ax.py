@@ -210,8 +210,6 @@ def test_focus_narrows_to_the_nearest_region_inside_the_window():
     group = Element("AXGroup", [field], AXRoleDescription="group",
                     AXTitle="Recipients")
     window, app = _window(group)
-    field.attrs["AXParent"] = group
-    group.attrs["AXParent"] = window
     app.attrs["AXFocusedUIElement"] = field
     scope = ax.scope_in(window, app, "focus")
     assert scope.label == "the group 'Recipients'"
@@ -364,7 +362,7 @@ def test_a_disclosure_button_says_whether_it_is_expanded(monkeypatch, listed,
     assert ax._state_words(button, "AXButton") == said
 
 
-def test_a_web_dialog_is_the_dialog(monkeypatch):
+def test_a_web_dialog_is_the_dialog():
     field = Element("AXTextField", AXTitle="New name")
     dialog = Element("AXGroup", (field,), AXSubrole="AXApplicationDialog")
     window, app = _window(Element("AXGroup", (dialog,)))

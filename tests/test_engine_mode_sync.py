@@ -275,8 +275,6 @@ def test_the_mode_started_in_is_reported_before_ready(monkeypatch):
     # Settings that disable Auto make the CLI start in Manual. Its status
     # message saying so is read after Ready, so the initialize response's
     # current_permission_mode is what lets the welcome name the right mode.
-    import engine as engine_module
-
     class Client:
         def __init__(self, options):
             pass
@@ -287,7 +285,7 @@ def test_the_mode_started_in_is_reported_before_ready(monkeypatch):
         async def get_server_info(self):
             return {"current_permission_mode": "default", "models": []}
 
-    monkeypatch.setattr(engine_module, "ClaudeSDKClient", Client)
+    monkeypatch.setattr(engine_mod, "ClaudeSDKClient", Client)
     seen = []
     eng = Engine(seen.append,
                  permission_handler=None, permission_mode="auto")

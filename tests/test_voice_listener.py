@@ -409,7 +409,7 @@ def test_hey_claudio_alone_answers_and_sends_the_next_sentence(listener):
     assert listener._talking_to == Window(321, 99)
 
 
-def test_a_call_unanswered_in_time_lapses(listener, monkeypatch):
+def test_a_call_unanswered_in_time_lapses(listener):
     switched_on(listener)
     listener.say = lambda text: None
     listener._going_to = Behind(Window(321, 99))

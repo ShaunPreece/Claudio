@@ -96,6 +96,7 @@ from ui.browser import open_in_browser
 from ui.claude_updates import (
     CHECK_ITEM_MENU,
     NOT_INSTALLED,
+    PAUSED_FOR_UPDATE,
     REPORT_ITEM_MENU,
     ClaudeUpdates,
 )
@@ -1452,14 +1453,18 @@ class MainFrame(wx.Frame):
 
     def drop_engine(self):
         """Shut this window's Claude down. Nothing it still reports is heard
-        (`_on_engine_event`), the end of a turn included, so a turn under way
-        is ended here."""
+        (`_on_engine_event`), the end of a turn or a background task
+        included, so both are ended here."""
         if not self.engine:
             return
         self.engine.shutdown()
         self.engine = None
         in_turn = self._turn_start is not None
         self._end_turn()
+        # Every task lives in the CLI process that is ending.
+        self.tasks.clear()
+        if self._tasks_dialog:
+            self._tasks_dialog.refresh()
         if in_turn:
             # An update question held for the reply, once whatever this is
             # part of has finished.
@@ -2093,8 +2098,7 @@ class MainFrame(wx.Frame):
         if self.history.loading:
             return "The conversation is still loading."
         if self.updates.paused:
-            return ("Claude is being updated. Try again when the update has "
-                    "finished.")
+            return PAUSED_FOR_UPDATE
         return None
 
     def _on_rewind(self, _event=None):
@@ -2647,6 +2651,8 @@ class MainFrame(wx.Frame):
     def _on_new_conversation(self, _event=None):
         """Ctrl+N and the menu confirm first, since one stray key would clear
         the chat; typed /clear does not, since typing it is deliberate."""
+        if self._refused_while_paused():
+            return
         busy = bool(self.engine and self.engine.is_busy())
         if self.conversation_in_progress():
             text = ("Claude is still working. Stop and start a new conversation?"
@@ -2694,6 +2700,8 @@ class MainFrame(wx.Frame):
     def new_conversation(self):
         """A fresh session in the same folder, which clears context as /clear
         does in the terminal. The old one stays on disk and can be resumed."""
+        if self._refused_while_paused():
+            return
         self._send_queue = []
         if not self.engine:
             # Nothing running (Claude Code not installed yet): nothing to reset.
@@ -2702,6 +2710,15 @@ class MainFrame(wx.Frame):
             self.transcript.focus_input()
             return
         self.restart_engine()
+
+    def _refused_while_paused(self):
+        """True, with the reason said, while Claude is paused for an update.
+        The update's end brings back the conversation it paused, so one
+        started meanwhile would be on screen only."""
+        if not self.updates.paused:
+            return False
+        self.notify(PAUSED_FOR_UPDATE)
+        return True
 
     def _on_continue_last(self, _event=None):
         resume_trace.begin("continue last conversation")
@@ -2748,9 +2765,7 @@ class MainFrame(wx.Frame):
         the restart says (`show_welcome`, `HistoryLoad.start`). `resume_at`
         cuts the resumed conversation after that message, as a rewind does;
         `messages` and `ending` go to `HistoryLoad.start`."""
-        if self.updates.paused:
-            self.notify("Claude is being updated. Try again when the update "
-                        "has finished.")
+        if self._refused_while_paused():
             return
         changing_folder = (
             cwd is not None and not same_folder(cwd, self.cwd)
@@ -2785,8 +2800,6 @@ class MainFrame(wx.Frame):
         self.history.abandon()
         self.transcript.clear()
         resume_trace.mark("conversation cleared")
-        # Every task lived in the old engine's CLI process, which has ended.
-        self.tasks.clear()
         # A resumed conversation's prompts come back with its history.
         self.checkpoints.clear()
         self._got_reply = False

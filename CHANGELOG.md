@@ -41,6 +41,12 @@ written once and cannot drift from what ships.
   nothing for the keys you pressed, because Windows' app switcher reported
   itself in front after Claudio. Claudio now tells the screen reader where
   the focus is again.
+- Fixed: starting a new conversation while Claude was paused for a Claude
+  Code update cleared the window, but the old conversation carried on once the
+  update finished. Claudio now asks you to wait for the update.
+- Fixed: background tasks stopped by a Claude Code update were still listed
+  as running afterwards. They now leave the list, and Claudio says how many
+  were stopped.
 - Fixed: pressing Continue to sign in no longer leaves the Sign in window not
   responding on some installs of Claude Code. A command that took too long
   could keep Claudio waiting for good; it is now stopped at its time limit.

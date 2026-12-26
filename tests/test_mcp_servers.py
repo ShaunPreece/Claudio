@@ -390,7 +390,7 @@ def test_a_failed_report_is_said_once_and_asked_for_again(dialog, monkeypatch):
     assert dialog._held == ""
 
 
-def test_a_sign_in_given_up_on_stops_the_asking(dialog, monkeypatch):
+def test_a_sign_in_given_up_on_stops_the_asking(dialog):
     dialog._signing, dialog._signing_until = NOTION, 0.0
     dialog._stop_polling()
     dialog._status_failed("No answer.")

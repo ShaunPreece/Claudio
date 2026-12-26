@@ -101,8 +101,7 @@ def steps(monkeypatch):
     return window
 
 
-def test_the_install_comes_first_then_the_account_probe(steps,
-                                                        saved_settings):
+def test_the_install_comes_first_then_the_account_probe(steps):
     def install():
         steps.state["installed"] = True
         steps.ran_install = True
@@ -114,8 +113,7 @@ def test_the_install_comes_first_then_the_account_probe(steps,
     assert steps.ran_install
 
 
-def test_a_failed_install_stops_setup_and_continue_tries_it_again(
-        steps, saved_settings):
+def test_a_failed_install_stops_setup_and_continue_tries_it_again(steps):
     """Every later step is for using Claude Code."""
     assert steps.run() == ["install",
                            ("stopped", welcome_window._INSTALL_FAILED)]
@@ -123,7 +121,7 @@ def test_a_failed_install_stops_setup_and_continue_tries_it_again(
 
 
 def test_an_install_waiting_on_a_restart_puts_off_sign_in_and_carries_on(
-        steps, saved_settings):
+        steps):
     steps._install = lambda: True
     assert steps.run() == ["folder", "features", "permissions", "summary"]
     assert any("Signing in, which needs Claude Code" in line
@@ -575,7 +573,7 @@ def test_escape_leaves_the_summary_whichever_buttons_it_has(restart, pressed):
 
 # ---- carrying on after a reopen ----------------------------------------------
 
-def test_what_setup_did_is_kept_across_a_reopen(saved_settings):
+def test_what_setup_did_is_kept_across_a_reopen():
     record = SetupRecord()
     record.done.append("Claudio can use the microphone.")
     record.answered.append("microphone")
@@ -588,8 +586,7 @@ def test_what_setup_did_is_kept_across_a_reopen(saved_settings):
 
 
 @pytest.mark.parametrize("given", [True, False])
-def test_the_step_claudio_was_quit_during_is_settled(monkeypatch,
-                                                     saved_settings, given):
+def test_the_step_claudio_was_quit_during_is_settled(monkeypatch, given):
     """Given: done, with its sentence for a reopened Claudio, and said.
     Not given: asked again, and said."""
     from permission_step import Step

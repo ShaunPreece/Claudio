@@ -11,7 +11,9 @@ import pytest
 wx = pytest.importorskip("wx")
 
 import engine_events as ev  # noqa: E402
+import tasks  # noqa: E402
 from ui import main_frame  # noqa: E402
+from ui.claude_updates import PAUSED_FOR_UPDATE, ClaudeUpdates  # noqa: E402
 from ui.main_frame import MainFrame  # noqa: E402
 
 
@@ -26,7 +28,7 @@ def frame(monkeypatch):
     made.cwd = r"C:\Projects\Scratch"
     made._send_queue = []
     for name in ("_on_engine_event", "drop_engine", "_end_turn", "_may_resume",
-                 "_announce_queued"):
+                 "_announce_queued", "_refused_while_paused"):
         method = getattr(MainFrame, name)
         setattr(made, name,
                 lambda *args, method=method: method(made, *args))
@@ -56,6 +58,53 @@ def test_dropping_an_idle_engine_hands_nothing_back(frame):
     frame.drop_engine()
     assert not frame._drive.notify_turn_ended.called
     assert not frame.app_updates.ask_waiting.called
+
+
+def _board(running):
+    board = tasks.TaskBoard()
+    for n in range(running):
+        board.apply("task_started", {
+            "task_id": str(n), "description": "npm run dev",
+            "is_backgrounded": True, "task_type": "local_bash"})
+    return board
+
+
+def test_dropping_an_engine_ends_its_background_tasks(frame):
+    frame._turn_start = None
+    frame.tasks = _board(running=1)
+    frame.drop_engine()
+    assert frame.tasks.background() == []
+    # An open Background tasks dialog shows it.
+    assert frame._tasks_dialog.refresh.called
+
+
+@pytest.mark.parametrize("running, said", [
+    (0, None), (1, "1 background task was stopped"),
+    (2, "2 background tasks were stopped")])
+def test_a_pause_for_an_update_says_what_it_stopped(frame, monkeypatch,
+                                                    running, said):
+    monkeypatch.setattr("ui.claude_updates.updater.own_claude_pids",
+                        lambda _pid: [])
+    frame._turn_start = None
+    frame.tasks = _board(running)
+    ClaudeUpdates(frame).pause_as_sibling()
+    [notice] = frame.notify.call_args.args
+    assert notice.startswith("Claude is paused")
+    assert (said in notice) if said else ("background" not in notice)
+
+
+@pytest.mark.parametrize("start", [MainFrame.new_conversation,
+                                   MainFrame._on_new_conversation])
+def test_no_new_conversation_while_paused_for_an_update(frame, start):
+    """The update's end resumes the paused conversation, so a cleared window
+    would show a new one that Claude is not in."""
+    frame.engine, frame.updates.paused = None, True
+    frame._send_queue = [("hello", "hello")]
+    start(frame)
+    frame.notify.assert_called_once_with(PAUSED_FOR_UPDATE)
+    assert not frame.transcript.clear.called and not frame._may_leave.called
+    assert not frame.new_conversation.called
+    assert frame._send_queue == [("hello", "hello")]
 
 
 @pytest.mark.parametrize("resume", [None, "a-session"])

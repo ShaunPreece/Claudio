@@ -15,6 +15,7 @@ import settings
 import sounds
 import turn_end
 from applog import log
+from ui.claude_updates import PAUSED_FOR_UPDATE
 from voice import commands
 from voice.approvals import VoiceApprovals
 from voice.sentences import SentenceSplitter
@@ -100,14 +101,13 @@ class VoiceTurns:
         if self.approvals.answer_heard(text):
             return
         if commands.wants_new_conversation(text):
-            self._start_afresh()
-            self.say("New conversation.")
+            self.say("New conversation." if self._start_afresh()
+                     else PAUSED_FOR_UPDATE)
             return
         frame = self.frame
         busy = bool(frame.engine and frame.engine.is_busy())
-        if not busy and self._quiet_too_long():
+        if not busy and self._quiet_too_long() and self._start_afresh():
             log("new conversation after a quiet spell", name="voice")
-            self._start_afresh()
             self._answering()
             # Held until the new session is ready, without the "not ready
             # yet" line: the wait is ours, not something to explain.
@@ -146,11 +146,16 @@ class VoiceTurns:
         return time.monotonic() - self._last_turn_at >= minutes * 60
 
     def _start_afresh(self):
+        """False, changing nothing, while Claude is paused for an update,
+        whose end brings back the conversation it paused."""
+        if self.frame.updates.paused:
+            return False
         self.active = False
         self.replacing = False
         self.stopping = False
         self._last_turn_at = None
         self.frame.new_conversation()
+        return True
 
     def nothing(self):
         self._listening = False

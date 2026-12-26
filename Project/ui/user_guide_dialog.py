@@ -613,7 +613,8 @@ command runs. Claude Code also does this by itself with a command that runs a
 long time, and Claudio says so when it happens.
 
 Background tasks belong to the conversation. Starting a new one, resuming
-another, or closing the window ends them.
+another, or closing the window ends them. So does a Claude Code update that
+has to pause Claude, and Claudio says how many it stopped.
 
 
 ## Rewinding

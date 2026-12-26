@@ -9,7 +9,6 @@ written.
 
 import sys
 import textwrap
-import threading
 
 import pytest
 
@@ -61,8 +60,7 @@ def run(tmp_path, monkeypatch):
     started = []
 
     def start(mode):
-        changed = threading.Event()
-        attempt = login.Login(on_change=changed.set,
+        attempt = login.Login(on_change=lambda: None,
                               command=[sys.executable, str(script), mode])
         attempt.start()
         started.append(attempt)

@@ -1,7 +1,9 @@
 """`auth_status` reads the account even with a terminal escape after the JSON,
 which Claude Code 2.1.292 writes even on a pipe."""
 
+import subprocess
 import sys
+import time
 import types
 
 import pytest
@@ -37,11 +39,6 @@ def test_the_cli_output_is_read_as_utf8():
 def test_a_timeout_ends_the_programs_a_command_started_too():
     """A grandchild holding the pipes, as a program started through cmd.exe
     does, must not turn the time limit into a hang."""
-    import subprocess
-    import time
-
-    import pytest
-
     parent = ("import subprocess, sys, time; "
               "subprocess.Popen([sys.executable, '-c', "
               "'import time; time.sleep(20)']); time.sleep(20)")
