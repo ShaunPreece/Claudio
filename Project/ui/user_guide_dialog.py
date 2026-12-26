@@ -613,8 +613,9 @@ command runs. Claude Code also does this by itself with a command that runs a
 long time, and Claudio says so when it happens.
 
 Background tasks belong to the conversation. Starting a new one, resuming
-another, or closing the window ends them. So does a Claude Code update that
-has to pause Claude, and Claudio says how many it stopped.
+another, or closing the window ends them.
+[Windows] So does a Claude Code update that has to pause Claude, and Claudio says how
+[Windows] many it stopped.
 
 
 ## Rewinding
@@ -792,6 +793,20 @@ engine, so Claudio provides its own accessible versions.
   behind. This also installs Claude Code if it is missing. It is Claude Code that it
   updates, the program Claudio runs, not Claudio itself. Claudio's own version
   has Check for Claudio updates, F12, on the Help menu.
+  [Windows] Claude Code from npm or winget cannot be replaced while it is running, so
+  [Windows] Claudio pauses Claude in every window while it updates. Each conversation
+  [Windows] carries on when the update finishes, and anything you type meanwhile is
+  [Windows] sent then. You cannot start a new conversation, resume one or rewind until
+  [Windows] it has finished, and any background tasks are stopped.
+
+  Claudio also checks that Claude Code is working: after an update, when you
+  sign in or change account, when Claude does not start, and when a window
+  opens after Claude Code has changed. It says nothing if all is well. If
+  Claude Code does not answer, is too old, cannot say who is signed in, or is
+  installed more than once, a window says so and how to put it right. Where
+  Claudio can remove an extra copy, there is a Remove button for it, and
+  nothing you have done is lost. If you keep both, it does not ask about them
+  again.
 
 - Claude Code installation report: how Claude Code is installed on this PC.
   Use it when an update will not work, or when somebody helping you needs to
