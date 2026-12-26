@@ -15,9 +15,9 @@ import sounds
 
 
 # Self Drive's own tests, written against Windows' half (the Mac half's are
-# test_mac_selfdrive_*), and tests of what only Windows has: its desktop and window tests, the hidden
-# desktop runner, and the voice's screen reader tests, written with NVDA and
-# JAWS.
+# test_mac_selfdrive_*), and tests of what only Windows has: its desktop and
+# window tests, the hidden desktop runner, and the voice's screen reader
+# tests, written with NVDA and JAWS.
 collect_ignore_glob = [] if sys.platform == "win32" else [
     "test_selfdrive_*.py", "desktop", "test_run_hidden.py",
     "test_voice_screen_reader.py"]

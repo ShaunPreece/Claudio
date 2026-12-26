@@ -3,9 +3,9 @@ reports on a Mac: the counterpart of `selfdrive_controls.html`, which covers
 a web page's. Every control is wx's native one, so each is the AppKit control
 a Mac app would use: push and toggle buttons, a three-state checkbox, radio
 buttons, a pop-up button, a combo box, plain, secure, multi-line and search
-fields, a stepper with its field (wx's, and one of AppKit's own), a slider, a date picker, a list, a table
-with columns, an outline, tabs, a link, a menu bar with a submenu and
-checkable items, a sheet and a modal dialog.
+fields, a stepper with its field (wx's, and one of AppKit's own), a slider, a
+date picker, a list, a table with columns, an outline, tabs, a link, a menu
+bar with a submenu and checkable items, a sheet and a modal dialog.
 
 THE STATUS LINE SAYS WHAT EACH CONTROL JUST DID, so a drive's `read` shows
 whether an action reached the app, beside what Self Drive reported.

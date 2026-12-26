@@ -1,6 +1,7 @@
-"""On a Mac, Claude Code's folder is put on the shell's PATH once, in the
-login shell's profile. The Mac half is plain Python, so it is tested here on
-any system, in a home folder of the test's own."""
+"""The Mac half of `updater`: Claude Code's folder put on the shell's PATH
+once, in the login shell's profile, and which installs are Homebrew's and
+whether it has a newer one. Plain Python, so it is tested here on any system,
+in a home folder of the test's own."""
 
 import os
 import subprocess

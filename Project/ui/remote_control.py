@@ -9,9 +9,10 @@ MainFrame._permission_handler).
 Hosting belongs to the engine, but the remote session the phone lists does
 not have to: the CLI archives that session when its process ends, and the
 next engine in the same folder reattaches to it by its bridge id, which
-unarchives it (`Engine.set_remote_control`). A new conversation, a resume, a rewind or an update therefore keeps
-the phone where it was. Changing folder, or switching it off from the menu,
-lets the bridge id go, so the next switch-on is a new remote session.
+unarchives it (`Engine.set_remote_control`). A new conversation, a resume, a
+rewind or an update therefore keeps the phone where it was. Changing folder,
+or switching it off from the menu, lets the bridge id go, so the next
+switch-on is a new remote session.
 
 Remote Control works on every subscription plan (on Team and Enterprise only
 once an owner enables it) and needs a claude.ai login; an API key cannot host
