@@ -315,10 +315,9 @@ def resolve_cli_exe():
     PATH's launcher, else doctor's, else the known layouts. Doctor comes
     after the file checks because it is a program run through cmd.exe,
     which on some machines takes most of a minute or does not answer at
-    all. If all fail, the shim is
-    returned rather than None: None means "not installed" and would offer an
-    install on a machine that has Claude Code, while the shim fails in a
-    diagnosable way.
+    all. If all fail, the shim is returned rather than None: None means "not
+    installed" and would offer an install on a machine that has Claude Code,
+    while the shim fails in a diagnosable way.
     """
     global _resolved_cli, _resolve_done, _install_method, _install_method_done
     with _resolve_lock:

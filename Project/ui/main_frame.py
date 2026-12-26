@@ -2194,8 +2194,9 @@ class MainFrame(wx.Frame):
         """The claude on PATH is a wrapper script and resolve_cli_exe could not
         find the real executable. Deliberately NOT an offer to install: Claude
         Code is present, and pushing a second copy on someone with a working
-        install is the wrong default. Normal npm installs never get here,
-        because `claude doctor` names the real path."""
+        install is the wrong default. Normal npm installs never get here:
+        the npm package is found beside the script, or `claude doctor` names
+        the real path."""
         # The failed engine still owns a background loop.
         self.drop_engine()
         if self._shim_fix_offered:

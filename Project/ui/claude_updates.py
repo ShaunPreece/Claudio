@@ -6,9 +6,9 @@ is missing, and the installation report (`ui.claude_report_dialog`).
 A SLOW PROBE SAYS SO WHILE IT RUNS. The check is several probes in series
 (`claude --version` up to 15 seconds, `claude doctor` 60, then npm, winget or
 Anthropic's release server), so two minutes or more is a normal worst case,
-and nothing on screen moves meanwhile. Never
-promise "a minute": a duration that is wrong in the slow direction is worse
-than none, because the user concludes the app has hung.
+and nothing on screen moves meanwhile. Never promise "a minute": a duration
+that is wrong in the slow direction is worse than none, because the user
+concludes the app has hung.
 
 THE REPORT IS NOT PART OF THE CHECK. It is for somebody helping when Claude
 Code will not update, so the update window offers it as Details only when a
