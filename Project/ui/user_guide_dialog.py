@@ -701,6 +701,10 @@ projects going at once. The one exception is when the current window is sitting
 on the projects folder itself rather than on a project: then it switches to the
 project you chose instead of opening another window.
 
+Claudio says it is opening the project, and the new window comes to the front
+when it is ready. If you go on typing in the window you are in, you stay there
+instead: the project opens behind it, and Claudio tells you when it is ready.
+
 
 ## Sessions menu
 

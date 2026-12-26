@@ -60,6 +60,9 @@ class FakeFrame:
     def set_status(self, text):
         self.status.append(text)
 
+    def show_state(self):
+        self.status.append("as the engine is")
+
     def show_elapsed(self, seconds):
         self.elapsed.append(seconds)
 
@@ -239,3 +242,12 @@ def test_a_second_load_is_not_ended_by_the_first(load):
     assert asked.loading  # drawn is not on screen yet
     shown(frame)
     assert not asked.loading
+
+
+def test_a_load_ends_with_the_status_the_engine_has(load):
+    # A turn from the phone can begin during it.
+    asked, frame = load
+    asked.start("session-id")
+    read(frame, [])
+    shown(frame)
+    assert frame.status[-1] == "as the engine is"

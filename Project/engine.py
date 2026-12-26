@@ -639,8 +639,8 @@ class Engine:
                 "One-off commands work through that wrapper, which is why "
                 "signing in succeeded, but a live conversation cannot pass "
                 "through it. Claudio normally finds the real program behind "
-                "such a wrapper by asking Claude Code itself, so reaching this "
-                "message means that lookup failed too.",
+                "such a wrapper, so reaching this message means that lookup "
+                "failed too.",
             ]
             return "\n".join(parts)
         parts += [

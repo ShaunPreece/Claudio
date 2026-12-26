@@ -38,6 +38,11 @@ else:
 REMOTE_CONTROL_ENV = "CLAUDIO_REMOTE_CONTROL"
 
 
+# The window a new one was opened from, as "pid:handle". Read once
+# (`take_opener`): Claude's commands must not inherit it.
+OPENER_ENV = "CLAUDIO_OPENED_FROM"
+
+
 # Passed by Setup's "Launch Claudio" on its Finished page (installer.iss).
 FROM_SETUP_ARG = "--from-setup"
 
@@ -54,10 +59,22 @@ def app_command():
     return [pythonw if os.path.exists(pythonw) else sys.executable, script]
 
 
-def launch_new_instance(folder, remote_control=False, handed_over=None):
+def take_opener():
+    """(pid, handle) of the window that opened this process, or None."""
+    pid, _, handle = os.environ.pop(OPENER_ENV, "").partition(":")
+    try:
+        return int(pid), int(handle)
+    except ValueError:
+        return None
+
+
+def launch_new_instance(folder, remote_control=False, handed_over=None,
+                        opener=None):
     """Start a new app window for the given folder. Detached, so it keeps
     running independently of the window that launched it. `handed_over()`
-    once it may take the front (`grant_foreground`)."""
+    once it may take the front (`grant_foreground`). `opener`: the handle
+    (`foreground.own_handle`) of the window it was asked for from, which
+    says so if the new one opens behind it (`main._say_open_behind`)."""
     env = dict(os.environ)
     env["CLAUDE_START_DIR"] = folder
     # Popped otherwise, or every window opened from a phone-opened window would
@@ -66,6 +83,10 @@ def launch_new_instance(folder, remote_control=False, handed_over=None):
         env[REMOTE_CONTROL_ENV] = "1"
     else:
         env.pop(REMOTE_CONTROL_ENV, None)
+    if opener is None:
+        env.pop(OPENER_ENV, None)
+    else:
+        env[OPENER_ENV] = f"{os.getpid()}:{opener}"
     env[startup_trace.ASKED_AT_ENV] = repr(time.time())
 
     # The new copy reads its folder from CLAUDE_START_DIR.

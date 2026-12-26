@@ -237,8 +237,8 @@ def stops_sign_in(report):
 
 def check_on_open(frame):
     """When a window opens: nothing, unless Claude Code's files have changed
-    since the last healthy check."""
-    if claude_health.known_healthy():
+    since the last check with nothing to say."""
+    if claude_health.known_settled():
         return
     check(frame, WINDOW_OPENED)
 
@@ -282,7 +282,8 @@ def _when_free(parent, show):
 
 def _present(parent, report, when, then):
     key = (report.problems, report.copies[0].path if report.copies else "")
-    quiet = (report.healthy or report.problems == (claude_health.MISSING,)
+    quiet = (claude_health.settled(report)
+             or report.problems == (claude_health.MISSING,)
              or (when == SESSION_FAILED and key in _shown))
     if quiet:
         if then is not None:
@@ -311,6 +312,9 @@ def _present(parent, report, when, then):
         show_report(parent)
     log(f"health window ({when}): {'removed' if answer == REMOVE else 'kept'}",
         name="claude-code")
+    if (answer != REMOVE
+            and report.problems == (claude_health.SEVERAL_COPIES,)):
+        claude_health.keep_copies(report)
     if answer == REMOVE:
         after = _remove(parent, gone)
         if after is not None and not after.healthy:

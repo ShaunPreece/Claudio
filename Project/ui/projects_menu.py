@@ -20,6 +20,7 @@ import wx
 
 import autostart
 import folder_links
+import foreground
 import peers
 import project_tools
 import settings
@@ -133,30 +134,31 @@ class ProjectsMenu:
         root = settings.PROJECTS_ROOT.get()
         in_hub = same_folder(frame.cwd, root)
         # The launcher stays on the projects folder for the phone to reach.
+        name = os.path.basename(folder)
         if not in_hub or frame.launcher:
-            self._launch(folder)
+            self._launch(folder, f"Opening {name}.")
             return
         # Moving the window would end its conversation, stopping a turn part
         # way through, and cut off a phone on Remote Control, so a window
         # already in use keeps its session and the project gets its own.
         if frame.conversation_in_progress() or frame.remote.active:
-            if self._launch(folder):
-                frame.transcript.announce(
-                    f"Opening {os.path.basename(folder)} in a new window, so "
-                    "this conversation carries on.")
+            self._launch(folder, f"Opening {name} in a new window, so this "
+                                 "conversation carries on.")
             return
         frame.restart_engine(cwd=folder)
 
-    def _launch(self, folder):
-        """Open `folder` in a window of its own, saying why if it cannot be
-        started. True when it was."""
+    def _launch(self, folder, said):
+        """Open `folder` in a window of its own, saying `said`, or why it
+        cannot be started. The window takes a second or more to appear, and
+        in silence that sounds like a key that did nothing."""
         try:
-            launch_new_instance(folder)
+            launch_new_instance(folder,
+                                opener=foreground.own_handle(self.frame))
         except OSError as exc:
             self.frame.notify(f"Could not open {folder} in a new window: {exc}",
                               "Projects")
-            return False
-        return True
+            return
+        self.frame.transcript.announce(said)
 
     def _on_set_root(self, _event):
         current = settings.PROJECTS_ROOT.get() or os.path.expanduser("~")
@@ -234,7 +236,7 @@ class ProjectsMenu:
                 frame,
             )
             if resp == wx.YES:
-                self._launch(path)
+                self._launch(path, f"Opening {name}.")
             return
 
         try:
@@ -242,9 +244,8 @@ class ProjectsMenu:
         except OSError as exc:
             frame.notify(f"Could not create the project {name}: {exc}", "New project")
             return
-        if self._launch(path):
-            frame.transcript.announce(
-                f"Created project {name}. Opening it in a new window.")
+        self._launch(path,
+                     f"Created project {name}. Opening it in a new window.")
 
     def _on_open_folder(self, _event):
         dlg = wx.DirDialog(
@@ -253,7 +254,9 @@ class ProjectsMenu:
         )
         try:
             if dlg.ShowModal() == wx.ID_OK:
-                if self._launch(dlg.GetPath()):
-                    self.frame.transcript.announce("Opening a new window.")
+                path = dlg.GetPath()
+                # A drive's root has no name of its own.
+                self._launch(path,
+                             f"Opening {os.path.basename(path) or path}.")
         finally:
             dlg.Destroy()

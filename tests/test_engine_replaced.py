@@ -93,3 +93,45 @@ def test_a_message_typed_after_claude_stopped_says_so(frame):
     frame._announce_queued()
     said = frame.transcript.announce_away.call_args.args[0]
     assert "Claude has stopped" in said and main_frame.CARRY_ON in said
+
+
+@pytest.fixture
+def failed(frame):
+    """A window whose Claude did not start, with "later" typed since."""
+    frame.history.defer.return_value = False
+    frame.engine.send.return_value = False
+    frame.engine.is_busy.return_value = False
+    frame.transcript.draft.return_value = "later"
+    frame._put_back = lambda text: MainFrame._put_back(frame, text)
+    frame._really_send.return_value = False
+    MainFrame.apply_event(frame, ev.StartFailed("no"))
+    return frame
+
+
+def test_a_message_sent_after_a_failed_start_goes_back_in_the_box(failed):
+    MainFrame.send_message(failed, "hello")
+    failed.transcript.set_draft.assert_called_once_with("hello\n\nlater")
+    assert not failed.queue_send.called
+    said = failed.transcript.announce_away.call_args.args[0]
+    assert "that was not sent" in said and "N to try again" in said
+
+
+def test_with_no_engine_left_no_new_conversation_is_offered(failed):
+    failed.engine = None
+    MainFrame.send_message(failed, "hello")
+    said = failed.transcript.announce_away.call_args.args[0]
+    assert "that was not sent" in said and "try again" not in said
+
+
+def test_words_spoken_after_a_failed_start_are_not_promised(failed):
+    failed.voice = MagicMock()
+    MainFrame.send_spoken(failed, "hello")
+    assert failed._send_queue == []
+    assert "was not sent" in failed.voice.say.call_args.args[0]
+
+
+def test_a_new_engine_is_not_the_failed_one(failed, monkeypatch):
+    monkeypatch.setattr(main_frame, "Engine", MagicMock())
+    monkeypatch.setattr(main_frame.project_tools, "build_server", MagicMock())
+    MainFrame.build_engine(failed)
+    assert failed._start_failed is False

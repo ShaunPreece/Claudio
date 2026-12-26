@@ -8,9 +8,11 @@ copy in use answer `--version` in time, is it at least `MIN_VERSION`, does
 is a folder on the path holding a `claude`, after following links, so npm's
 claude.cmd and claude.ps1 count once, as do winget's link and its target.
 
-Every result goes to claude-code.log. A healthy result is remembered by the
-files' dates and sizes (`stamp`), so a window opening after one costs a
-stat of each `claude` on the path rather than running any of them.
+Every result goes to claude-code.log. One with nothing to say is remembered
+by the files' dates and sizes (`stamp`), so a window opening after it costs a
+stat of each `claude` on the path rather than running any of them. Copies the
+user has chosen to keep (`keep_copies`) are nothing to say, whatever version
+each updates to.
 
 No wx: the window that says so is `ui.claude_health`.
 """
@@ -121,17 +123,34 @@ def check(when):
         problems.append(SEVERAL_COPIES)
     report = Report(tuple(problems), tuple(copies), account)
     _log(when, report)
-    if report.healthy:
-        _remember(stamp())
-    else:
-        _remember(None)
+    _remember(stamp=stamp() if settled(report) else None)
     return report
 
 
-def known_healthy():
-    """Whether the copies on the path are the ones the last healthy check
-    saw, unchanged. Cheap enough for the UI thread: a stat of each."""
-    saved = _remembered()
+def settled(report):
+    """Whether there is nothing to tell the user: healthy, or only several
+    copies they have chosen to keep."""
+    return report.healthy or (
+        report.problems == (SEVERAL_COPIES,)
+        and _remembered().get("kept") == _folders(report))
+
+
+def keep_copies(report):
+    """The user has seen that there are these several copies and keeps them."""
+    _remember(kept=_folders(report), stamp=stamp())
+
+
+def _folders(report):
+    """Which copies these are. By where each is found: an update changes a
+    copy's files and version, and not what the user decided about it."""
+    return sorted(os.path.normcase(copy.path) for copy in report.copies)
+
+
+def known_settled():
+    """Whether the copies on the path are the ones the last check with
+    nothing to say saw, unchanged. Cheap enough for the UI thread: a stat of
+    each."""
+    saved = _remembered().get("stamp")
     return saved is not None and saved == stamp()
 
 
@@ -154,25 +173,24 @@ def _cache_path():
 
 
 def _remembered():
+    """{"stamp": the last settled stamp, "kept": the copies kept}, either
+    missing or None when there is none."""
     try:
         with open(_cache_path(), encoding="utf-8") as handle:
-            return json.load(handle).get("stamp")
-    except (OSError, ValueError, AttributeError):
-        return None
+            saved = json.load(handle)
+    except (OSError, ValueError):
+        return {}
+    return saved if isinstance(saved, dict) else {}
 
 
-def _remember(files):
-    """Save `files` as the last healthy stamp, or forget it for None. Every
-    window is its own process, so the file is replaced whole."""
+def _remember(**changes):
+    """Save `changes` over what is remembered. Every window is its own
+    process, so the file is replaced whole."""
     path = _cache_path()
     try:
-        if files is None:
-            if os.path.exists(path):
-                os.remove(path)
-            return
         temp = f"{path}.{os.getpid()}.tmp"
         with open(temp, "w", encoding="utf-8") as handle:
-            json.dump({"stamp": files}, handle)
+            json.dump({**_remembered(), **changes}, handle)
         os.replace(temp, path)
     except OSError as exc:
         log(f"health: could not save the result: {exc}", name="claude-code")

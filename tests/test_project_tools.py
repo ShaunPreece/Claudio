@@ -3,6 +3,8 @@ what the open_project tool tells Claude."""
 
 import asyncio
 import contextlib
+import os
+from types import SimpleNamespace
 
 import pytest
 
@@ -158,3 +160,18 @@ def test_a_window_opened_normally_drops_the_remote_control_request(monkeypatch):
 
 def test_the_sign_in_command_starts_the_launcher():
     assert autostart.launch_command()[-1] == autostart.TRAY_ARG
+
+
+def test_a_window_is_told_what_opened_it_once(monkeypatch):
+    """Claude's commands, and a window opened from the new one, must not
+    inherit the window it came from."""
+    seen = []
+    monkeypatch.setattr(
+        launcher.subprocess, "Popen",
+        lambda _cmd, env, **_kw: seen.append(env) or SimpleNamespace(pid=0))
+    launcher.launch_new_instance("C:\\x", opener=42)
+    monkeypatch.setenv(launcher.OPENER_ENV, seen[0][launcher.OPENER_ENV])
+    launcher.launch_new_instance("C:\\x")
+    assert launcher.OPENER_ENV not in seen[1]
+    assert launcher.take_opener() == (os.getpid(), 42)
+    assert launcher.take_opener() is None

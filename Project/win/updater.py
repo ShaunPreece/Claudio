@@ -204,6 +204,12 @@ def npm_default_root():
     return os.path.join(appdata, "npm", "node_modules") if appdata else None
 
 
+def npm_prefix_of(path):
+    """The npm prefix whose global launchers include `path`: they sit in the
+    prefix itself."""
+    return os.path.dirname(path)
+
+
 def path_matches():
     """`where claude`, computed in-process: each PATH folder in turn, trying
     each PATHEXT extension."""

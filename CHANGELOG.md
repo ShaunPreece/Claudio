@@ -20,7 +20,17 @@ written once and cannot drift from what ships.
   a Claude Code update, and when a window opens after Claude Code has changed.
   If Claude Code does not answer, is too old to use, cannot say who is signed
   in, or has a second copy installed, Claudio says so with the fix. A second
-  copy can be removed from there, and nothing you have done is lost.
+  copy can be removed from there, and nothing you have done is lost. If you
+  keep both, Claudio does not ask about them again.
+- New: opening a project from the Projects menu says so at once, as its
+  window can take a moment. If you go on typing meanwhile, the new window
+  opens behind and you stay where you are, and Claudio now tells you when it
+  is ready to switch to.
+- Fixed: a message sent after Claude did not start was said to be waiting for
+  Claude, and was never sent. It now goes back in the message box, and
+  Claudio says how to try again.
+- Fixed: the status bar could say Ready while Claude was working, if a
+  message came from your phone while a conversation was loading.
 - Fixed: after Alt+Tab back to Claudio, the screen reader sometimes said
   nothing for the keys you pressed, because Windows' app switcher reported
   itself in front after Claudio. Claudio now tells the screen reader where

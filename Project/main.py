@@ -16,6 +16,7 @@ _PROCESS_BEGAN = time.time()
 import multiprocessing
 import os
 import sys
+import threading
 
 
 if __name__ == "__main__":
@@ -50,6 +51,7 @@ import updater
 from child_processes import hide_child_consoles, stop_bundle_leaking_to_children
 from locks import claim_background
 from selfupdate import restart
+from system_names import SWITCH_KEYS
 from ui import dark_mode, focus_resync, sign_in, window_chrome
 from ui.background_host import BackgroundHost
 from ui.main_frame import MainFrame
@@ -107,7 +109,8 @@ def _default_start_dir(after_setup=False):
     return os.getcwd()
 
 
-def _open_main_window(remote_control, after_setup=False):
+def _open_main_window(remote_control, after_setup=False, opener=None):
+    """`opener`: the window this one was opened from (`launcher.take_opener`)."""
     frame = MainFrame(cwd=_default_start_dir(after_setup),
                       remote_control=remote_control,
                       resume=restart.resume_argument(sys.argv[1:]))
@@ -117,11 +120,12 @@ def _open_main_window(remote_control, after_setup=False):
     # first is its own process, and one with no input history is refused the
     # foreground, so it opens silently behind its launcher with the keyboard
     # still there. `accept_foreground` asks; `launcher.grant_foreground`,
-    # called by whoever started this process, makes the ask work.
+    # called by whoever started this process, makes the ask work, unless the
+    # user has gone on typing there.
     launcher.accept_foreground(frame)
     _trace_front("shown")
     # A second later as well: a window can reach the front and then lose it.
-    wx.CallLater(1000, _trace_front, "a second later")
+    wx.CallLater(1000, _settled, frame, opener)
     # AFTER the frame, which is what registers this process on the peers
     # pipe: the background counts the open windows from those pipes, and
     # asked a moment too early it finds none and stands down.
@@ -129,7 +133,27 @@ def _open_main_window(remote_control, after_setup=False):
 
 
 def _trace_front(when):
-    startup_trace.front(os.getpid(), foreground.front_window(), when)
+    """Log whether this process has the front, and return whether it has."""
+    front = foreground.front_window()
+    startup_trace.front(os.getpid(), front, when)
+    return front is not None and front[1] == os.getpid()
+
+
+def _settled(frame, opener):
+    if _trace_front("a second later") or opener is None or not frame:
+        return
+    name = os.path.basename(os.path.normpath(frame.cwd))
+    threading.Thread(target=_say_open_behind, args=(opener, name),
+                     name="open-behind", daemon=True).start()
+
+
+def _say_open_behind(opener, name):
+    """`name`'s window has opened behind the one it was asked for from, whose
+    user has gone on typing there (`win.launcher.grant_foreground`). A window
+    behind is silent, so the `opener` says it is ready, if that is still the
+    one in front. Off the GUI thread: a process that does not answer holds
+    the pipe for seconds."""
+    peers.say_line(*opener, f"{name} is open. Press {SWITCH_KEYS} to go to it.")
 
 
 def _start_after_setup(remote_control, reopen, done):
@@ -165,6 +189,7 @@ def main():
     # Read and removed, so Claude Code and anything else started from this
     # window never sees it.
     remote_control = os.environ.pop(launcher.REMOTE_CONTROL_ENV, "") == "1"
+    opener = launcher.take_opener()
     show_assistant = autostart.ASSISTANT_ARG in sys.argv[1:]
     background_lock = None
     if in_background:
@@ -206,7 +231,7 @@ def main():
             welcome.Show()
             launcher.accept_foreground(welcome)
         else:
-            _open_main_window(remote_control)
+            _open_main_window(remote_control, opener=opener)
         app.MainLoop()
     # Every window is gone, so nothing freezes while a closed conversation's
     # Claude finishes stopping its background commands.

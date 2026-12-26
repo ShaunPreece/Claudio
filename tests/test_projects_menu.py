@@ -120,34 +120,37 @@ def test_no_projects_folder_leaves_the_fixed_items(projects_menu):
 def test_a_window_that_cannot_be_started_says_why(app, monkeypatch):
     from types import SimpleNamespace
 
-    def refused(_folder):
+    def refused(_folder, opener):
         raise OSError("access is denied")
 
     said = []
     monkeypatch.setattr(menus, "launch_new_instance", refused)
     built = menus.ProjectsMenu.__new__(menus.ProjectsMenu)
     built.frame = SimpleNamespace(
+        GetHandle=lambda: 7,
         notify=lambda text, _title: said.append(text))
-    assert built._launch(r"C:\projects\example") is False
+    built._launch(r"C:\projects\example", "Opening example.")
     assert said == [r"Could not open C:\projects\example in a new window: "
                     "access is denied"]
 
 
 @pytest.fixture
 def hub(monkeypatch, tmp_path):
-    """A window on the projects folder, opening a project from its menu.
-    Returns the menu, what was launched, where the window moved and what
-    was said."""
+    """A window on the projects folder, or on `cwd`, opening a project from
+    its menu. Returns the menu, what was launched, where the window moved
+    and what was said."""
     from types import SimpleNamespace
 
-    def build(in_use=False, remote=False):
+    def build(in_use=False, remote=False, cwd=tmp_path):
         record = SimpleNamespace(launched=[], moved=[], said=[])
         settings.PROJECTS_ROOT.save(str(tmp_path))
-        monkeypatch.setattr(menus, "launch_new_instance",
-                            record.launched.append)
+        monkeypatch.setattr(menus.foreground, "own_handle", lambda _frame: 7)
+        monkeypatch.setattr(
+            menus, "launch_new_instance",
+            lambda folder, opener: record.launched.append((folder, opener)))
         built = menus.ProjectsMenu.__new__(menus.ProjectsMenu)
         built.frame = SimpleNamespace(
-            cwd=str(tmp_path), launcher=False,
+            cwd=str(cwd), launcher=False,
             conversation_in_progress=lambda: in_use,
             remote=SimpleNamespace(active=remote),
             restart_engine=lambda cwd: record.moved.append(cwd),
@@ -169,6 +172,14 @@ def test_a_hub_window_in_use_keeps_its_session(hub, tmp_path, in_use, remote):
     built, record = hub(in_use=in_use, remote=remote)
     built.open(str(tmp_path / "Hydra"))
     assert record.moved == []
-    assert record.launched == [str(tmp_path / "Hydra")]
+    assert record.launched == [(str(tmp_path / "Hydra"), 7)]
     assert record.said == ["Opening Hydra in a new window, so this "
                            "conversation carries on."]
+
+
+def test_opening_a_project_says_so_and_names_the_window_to_tell(hub, tmp_path):
+    # Its own window takes a second or more to appear.
+    built, record = hub(cwd=tmp_path / "Claudio")
+    built.open(str(tmp_path / "Hydra"))
+    assert record.launched == [(str(tmp_path / "Hydra"), 7)]
+    assert record.said == ["Opening Hydra."]

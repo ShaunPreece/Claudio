@@ -5,6 +5,9 @@ import os
 
 import pytest
 
+
+wx = pytest.importorskip("wx")
+
 import claude_health
 import updater
 from ui import claude_health as health_ui
@@ -89,11 +92,11 @@ def test_a_healthy_result_is_remembered_until_a_file_changes(machine, tmp_path):
     exe = tmp_path / "claude.exe"
     exe.write_bytes(b"x")
     machine.copies = {str(exe): ("native", "2.1.341", "")}
-    assert not claude_health.known_healthy()
+    assert not claude_health.known_settled()
     claude_health.check("test")
-    assert claude_health.known_healthy()
+    assert claude_health.known_settled()
     exe.write_bytes(b"longer")
-    assert not claude_health.known_healthy()
+    assert not claude_health.known_settled()
 
 
 def test_a_problem_forgets_the_healthy_result(machine, tmp_path):
@@ -103,7 +106,65 @@ def test_a_problem_forgets_the_healthy_result(machine, tmp_path):
     claude_health.check("test")
     machine.account = {"error": "no"}
     claude_health.check("test")
-    assert not claude_health.known_healthy()
+    assert not claude_health.known_settled()
+
+
+@pytest.fixture
+def two_copies(machine, tmp_path):
+    """Two working copies on disk, as their paths."""
+    paths = [tmp_path / name / "claude.exe" for name in ("npm", "native")]
+    for path in paths:
+        path.parent.mkdir()
+        path.write_bytes(b"x")
+        machine.copies[str(path)] = ("native", "2.1.341", "")
+    return paths
+
+
+def _present(monkeypatch, report, answer):
+    """Show the window for `report`, if it is shown, and give `answer`.
+    Whether it was."""
+    shown = []
+
+    class Dialog:
+        def __init__(self, *_args):
+            shown.append(True)
+
+        def ShowModal(self):
+            return answer
+
+        def Destroy(self):
+            pass
+
+    monkeypatch.setattr(health_ui, "HealthDialog", Dialog)
+    monkeypatch.setattr(health_ui, "log", lambda *_a, **_k: None)
+    health_ui._present(None, report, health_ui.WINDOW_OPENED, None)
+    return bool(shown)
+
+
+def test_copies_kept_are_not_asked_about_again(machine, two_copies, monkeypatch):
+    assert _present(monkeypatch, claude_health.check("test"), wx.ID_CANCEL)
+    assert claude_health.known_settled()
+    # An update to one is checked, and still not asked about.
+    two_copies[1].write_bytes(b"longer")
+    assert not claude_health.known_settled()
+    assert not _present(monkeypatch, claude_health.check("test"), wx.ID_CANCEL)
+    assert claude_health.known_settled()
+
+
+def test_another_copy_is_asked_about_after_two_were_kept(
+        machine, two_copies, tmp_path, monkeypatch):
+    _present(monkeypatch, claude_health.check("test"), wx.ID_CANCEL)
+    machine.copies[str(tmp_path / "third" / "claude.exe")] = (
+        "native", "2.1.341", "")
+    assert _present(monkeypatch, claude_health.check("test"), wx.ID_CANCEL)
+
+
+def test_a_fault_is_said_although_the_copies_were_kept(
+        machine, two_copies, monkeypatch):
+    _present(monkeypatch, claude_health.check("test"), wx.ID_CANCEL)
+    machine.copies[str(two_copies[0])] = ("native", "1.0.30", "")
+    assert _present(monkeypatch, claude_health.check("test"), wx.ID_CANCEL)
+    assert not claude_health.known_settled()
 
 
 # ---- the words ---------------------------------------------------------------
@@ -207,3 +268,56 @@ def test_a_copy_of_unknown_origin_is_not_removed(tmp_path):
     exe.write_text("x")
     ok, _said = updater.remove_copy("other", str(exe))
     assert not ok and os.path.exists(exe)
+
+
+@pytest.fixture
+def native(monkeypatch, tmp_path):
+    """A native install, as (launcher, its versions folder)."""
+    monkeypatch.setenv("USERPROFILE", str(tmp_path))
+    monkeypatch.setenv("HOME", str(tmp_path))
+    launcher = tmp_path / ".local" / "bin" / "claude.exe"
+    share = tmp_path / ".local" / "share" / "claude"
+    for path in (launcher, share / "versions" / "2.1.341"):
+        path.parent.mkdir(parents=True)
+        path.write_text("x")
+    return launcher, share
+
+
+@pytest.mark.parametrize("step", ["rename", "remove"])
+def test_a_native_removal_that_fails_leaves_the_copy_whole(
+        native, monkeypatch, step):
+    launcher, share = native
+    real = getattr(os, step)
+
+    def refuse(path, *args):
+        if str(path) in (str(launcher), str(share)):
+            raise PermissionError(13, "Access is denied", str(path))
+        return real(path, *args)
+
+    monkeypatch.setattr(updater.os, step, refuse)
+    ok, said = updater.remove_copy("native", str(launcher))
+    assert not ok and "Access is denied" in said
+    assert launcher.exists() and (share / "versions" / "2.1.341").exists()
+
+
+@pytest.mark.parametrize("goes", [True, False])
+def test_npm_removes_from_the_copys_own_folder_and_is_not_taken_at_its_word(
+        tmp_path, monkeypatch, goes):
+    # npm ends with success when the package is not in the prefix it used.
+    launcher = tmp_path / "bin" / "claude"
+    launcher.parent.mkdir()
+    launcher.write_text("x")
+    ran = []
+
+    def run(cmd, **_kwargs):
+        ran.append(cmd)
+        if goes:
+            launcher.unlink()
+        return updater.subprocess.CompletedProcess(cmd, 0, "up to date", "")
+
+    monkeypatch.setattr(updater, "_run", run)
+    ok, said = updater.remove_copy("npm", str(launcher))
+    assert ok is goes
+    prefix = ran[0][ran[0].index("--prefix") + 1]
+    assert prefix == updater.npm_prefix_of(str(launcher))
+    assert ("still there" in said) is not goes

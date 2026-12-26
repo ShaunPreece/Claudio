@@ -8,6 +8,7 @@ import threading
 import time
 import typing
 
+from applog import log
 from child_processes import NO_WINDOW, kill_tree
 
 
@@ -31,6 +32,7 @@ if sys.platform == "win32":
         manager_remove_command,
         manager_update_command,
         npm_default_root,
+        npm_prefix_of,
         path_matches,
         shell_wrapped,
         snapshot_processes,
@@ -58,6 +60,7 @@ elif sys.platform == "darwin":
         manager_remove_command,
         manager_update_command,
         npm_default_root,
+        npm_prefix_of,
         path_matches,
         shell_wrapped,
         snapshot_processes,
@@ -361,7 +364,6 @@ def _find_cli_exe():
 def _log_found(path, how):
     """Which Claude Code the sessions run, and how it was found: the first
     thing to know about a machine whose sessions or sign-in misbehave."""
-    from applog import log
     log(f"{path or 'not found'}, from {how}", name="claude-code")
 
 
@@ -615,28 +617,52 @@ def remove_copy(method, path):
     goes: Claude Code keeps the user's settings, conversations and sign-in in
     its config folder (`paths.claude_config_dir`), which no copy owns."""
     if method == "npm":
-        return _run_action(["npm", "uninstall", "-g", NPM_PKG], "npm",
-                           "removal", timeout=300, via_cmd=True)
-    if method == MANAGER:
+        # The folder this copy is in, not the one npm would choose: with two
+        # Node.js installs they can differ, and the wrong copy would go.
+        ok, output = _run_action(
+            ["npm", "uninstall", "-g", "--prefix", npm_prefix_of(path),
+             NPM_PKG], "npm", "removal", timeout=300, via_cmd=True)
+    elif method == MANAGER:
         command = manager_remove_command()
-        return _run_action(command, command[0], "removal", timeout=300)
-    if method == "native":
+        ok, output = _run_action(command, command[0], "removal", timeout=300)
+    elif method == "native":
         return _remove_native(path)
-    return False, "Claudio does not know how this copy was installed."
+    else:
+        return False, "Claudio does not know how this copy was installed."
+    # npm ends with success when the package is not where it looked.
+    if ok and os.path.lexists(path):
+        return False, (f"{output}\nThe removal ended without an error, but "
+                       f"{path} is still there.").strip()
+    return ok, output
 
 
 def _remove_native(path):
     """Anthropic's installer has no uninstall command. Its copy is the
     launcher on PATH and the versions it keeps under ~/.local/share/claude;
-    ~/.claude, the config folder, is not part of it."""
+    ~/.claude, the config folder, is not part of it.
+
+    The versions are renamed before anything is deleted, which fails whole
+    while one of them is running, and are put back if the launcher cannot
+    go: a removal that fails leaves the copy as it was."""
     versions = os.path.join(os.path.expanduser("~"), ".local", "share",
                             "claude")
+    leaving = versions + ".removing"
+    moved = False
     try:
-        os.remove(path)
         if os.path.isdir(versions):
-            shutil.rmtree(versions)
+            if os.path.isdir(leaving):
+                shutil.rmtree(leaving)
+            os.rename(versions, leaving)
+            moved = True
+        os.remove(path)
     except OSError as exc:
+        if moved:
+            os.rename(leaving, versions)
         return False, f"Could not delete {exc.filename or path}: {exc.strerror}"
+    if moved:
+        shutil.rmtree(leaving, ignore_errors=True)
+        if os.path.isdir(leaving):
+            log(f"removal: could not clear {leaving}")
     return True, ""
 
 

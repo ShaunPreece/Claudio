@@ -398,6 +398,7 @@ class MainFrame(wx.Frame):
         self.cwd = cwd
         self._exiting = False          # closing really closes, not hides
         self.engine = None             # set once the folder is claimed
+        self._start_failed = False     # the latest engine never became ready
         self.session_id = None         # for resuming after an update
         # The conversation this window opens on, if not a new one, and why,
         # for the resume trace.
@@ -574,6 +575,7 @@ class MainFrame(wx.Frame):
                      allowed_always=()):
         """Create and start this window's engine. Callbacks come back on a
         background thread."""
+        self._start_failed = False
         engine = self.engine = Engine(
             # A replaced engine goes on reading while its background tasks are
             # stopped, so each event names the engine it came from.
@@ -1019,7 +1021,25 @@ class MainFrame(wx.Frame):
                 if busy:
                     self._announce_injected()
                 return
+        if self._start_failed:
+            self._put_back(text)
+            return
         self.queue_send(text)
+
+    def _put_back(self, text):
+        """`text` back in the message box, ahead of anything typed since:
+        Claude did not start, so nothing would ever send it from the queue."""
+        typed = self.transcript.draft().strip()
+        self.transcript.set_draft(text + ("\n\n" + typed if typed else ""))
+        if self.IsActive():
+            # Puts the caret at the end.
+            self.transcript.focus_input()
+        # With no engine left, a new conversation starts none.
+        again = (f" Press {SHORTCUT_KEY} N to try again." if self.engine
+                 else "")
+        self.transcript.announce_away(
+            "Claude did not start, so that was not sent. Your message is back "
+            f"in the message box.{again}")
 
     def queue_send(self, text):
         """Hold `text` until Claude can take it, and say so."""
@@ -1035,6 +1055,9 @@ class MainFrame(wx.Frame):
         them, so they wait for it to end rather than joining it."""
         prompt = (text, voice_prompt.wrap(text))
         if not after_turn and self._can_send_now() and self._really_send(*prompt):
+            return
+        if self._start_failed:
+            self.voice.say("Claude did not start, so that was not sent.")
             return
         self._send_queue.append(prompt)
         if not after_turn:
@@ -1517,6 +1540,7 @@ class MainFrame(wx.Frame):
                 self.append("Error", message)
                 self.set_status("Error, see conversation")
             case ev.StartFailed(message):
+                self._start_failed = True
                 sounds.play("error")
                 self.append("Error", message)
                 self.set_status("Error, see conversation")

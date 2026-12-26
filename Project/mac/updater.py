@@ -117,6 +117,12 @@ def npm_default_root():
     return None
 
 
+def npm_prefix_of(path):
+    """The npm prefix whose global launchers include `path`: they sit in its
+    bin folder. `path` as found, never the package file it links to."""
+    return os.path.dirname(os.path.dirname(path))
+
+
 def path_matches():
     found = []
     seen = set()

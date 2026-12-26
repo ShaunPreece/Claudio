@@ -202,7 +202,8 @@ class HistoryLoad:
         self._started = None
         self.close()
         frame.show_elapsed(None)
-        frame.set_status("Ready")
+        # Working, if a turn from the phone began during the load.
+        frame.show_state()
         deferred, self._deferred = self._deferred, []
         for event in deferred:
             frame.apply_event(event)

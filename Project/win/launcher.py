@@ -18,6 +18,11 @@ def grant_foreground(pid, done=None):
     AllowSetForegroundWindow hands the right over, and only a foreground
     process may call it, which this one is, the user having just asked for
     the window. Granted to the child's pid, not ASFW_ANY.
+
+    THE RIGHT LAPSES AT THE USER'S NEXT KEY PRESS, so somebody who goes on
+    typing while the window loads keeps the keyboard where it is. That is
+    left alone: opening a project for later is a reason to go on typing. The
+    window left in front says the other is ready (`main._say_open_behind`).
     """
     # A refusal costs only focus, which Alt+Tab fixes, so the window opens
     # regardless.
