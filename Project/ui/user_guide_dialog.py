@@ -656,6 +656,28 @@ back past the point where you resumed it. It is not available while Claude is
 working.
 
 
+## Talking to another project
+
+Claude in one project can send a message to Claude in another project that is
+open on this PC. Use it when work in one project needs something done in
+another: you have just released an app, say, and its website is a project of its
+own. Ask in your own words, such as "tell Website that version 2 is out and ask
+it to update the download page". Claude writes the message, so say what it
+should cover.
+
+The other project has to be open. If it is not, ask Claude to open it first,
+which works for any project in your projects folder. It opens in its own window
+as usual.
+
+The other project does the work in its own window, with its own conversation,
+instructions and permission mode. The Claude you asked cannot see that
+conversation or control it, only whether it is busy. Ask it to get a reply, or
+to tell you when the other project has finished.
+
+A message from another project does not count as your approval. If the other
+project needs a yes from you, it asks in its own window, so go there to answer.
+
+
 {_only("Windows", selfdrive_guide.text("Windows"))}
 {_only("Mac", selfdrive_guide.text("Mac"))}
 
