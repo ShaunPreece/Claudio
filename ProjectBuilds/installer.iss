@@ -65,6 +65,11 @@ InfoAfterFile=release-notes.txt
 ; refuses to go on while it still runs, where Setup's version carries on past a
 ; Claudio it failed to close.
 CloseApplications=no
+; On by default, and inherited by every process Setup starts, so the Claudio it
+; opens, and the Claude Code and commands under that, would be refused any path
+; through a junction the user made ("untrusted mount point", error 448). It
+; guards an elevated Setup, which this one never is.
+RedirectionGuard=no
 
 [Languages]
 Name: "english"; MessagesFile: "compiler:Default.isl"
@@ -196,7 +201,8 @@ end;
   the background Claudio of versions before 1.0.0 answers yes and only hides,
   so the forced shutdown never runs and its files stay loaded. Matched by the
   full path, so a Claudio installed elsewhere is left alone; taskkill /T takes
-  the Claude Code processes under it too. }
+  the Claude Code processes under it too. Not for a Claudio that Setup itself
+  runs under, which started this update: /T would end Setup with it. }
 procedure EndClaudioLeftRunning;
 var
   ExePath: String;
@@ -207,9 +213,14 @@ begin
   StringChangeEx(ExePath, '''', '''''', True);
   Log('Claudio is still running after being asked to close, so it is ended.');
   if not Exec('powershell.exe',
-      '-NoProfile -NonInteractive -Command "Get-CimInstance Win32_Process | '
-        + 'Where-Object { $_.ExecutablePath -eq ''' + ExePath + ''' } | '
-        + 'ForEach-Object { taskkill.exe /F /T /PID $_.ProcessId }"',
+      '-NoProfile -NonInteractive -Command "$all = Get-CimInstance Win32_Process; '
+        + '$above = @(); $up = $PID; '
+        + 'while ($up -and $above -notcontains $up) { $above += $up; '
+        + '$up = ($all | Where-Object { $_.ProcessId -eq $up }).ParentProcessId }; '
+        + '$all | Where-Object { $_.ExecutablePath -eq ''' + ExePath + ''' } | '
+        + 'ForEach-Object { if ($above -contains $_.ProcessId) '
+        + '{ taskkill.exe /F /PID $_.ProcessId } '
+        + 'else { taskkill.exe /F /T /PID $_.ProcessId } }"',
       '', SW_HIDE, ewWaitUntilTerminated, ResultCode) then
     Log(Format('Claudio could not be ended: %d.', [ResultCode]));
 end;
@@ -301,7 +312,7 @@ begin
       Exit;
     Sleep(300);
   end;
-  Log(Format('%s is still in use, so the install stops before changing anything.', [Loaded]));
+  Log(Format('%s is still in use.', [Loaded]));
 end;
 
 { An upgrade moves the installed Claudio.exe and _internal into the backup
@@ -428,6 +439,7 @@ begin
       EndClaudioLeftRunning;
     if not BundleFree then
     begin
+      Log('The install stops before changing anything.');
       EndClaudioSession;
       Result := 'Claudio, or a program started from it, is still running and '
         + 'could not be closed, so nothing has been changed. Close every Claudio '

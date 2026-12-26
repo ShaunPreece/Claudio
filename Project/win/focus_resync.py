@@ -6,10 +6,12 @@ import os
 import threading
 from ctypes import wintypes
 
+from applog import log
+
 
 # Private instance: the argtypes set below would otherwise apply to every
 # module's calls through the shared `ctypes.windll.user32`.
-user32 = ctypes.WinDLL("user32")
+user32 = ctypes.WinDLL("user32", use_last_error=True)
 
 EVENT_SYSTEM_FOREGROUND = 0x0003
 EVENT_OBJECT_FOCUS = 0x8005
@@ -66,10 +68,15 @@ def watch_stray_foreground(on_stray):
         # An out-of-context hook is called inside the message loop of the
         # thread that set it, so this thread does nothing else. A daemon:
         # the hook ends with the process.
-        user32.SetWinEventHook(EVENT_SYSTEM_FOREGROUND, EVENT_SYSTEM_FOREGROUND,
-                               None, _proc, 0, 0,
-                               WINEVENT_OUTOFCONTEXT | WINEVENT_SKIPOWNPROCESS)
+        hook = user32.SetWinEventHook(
+            EVENT_SYSTEM_FOREGROUND, EVENT_SYSTEM_FOREGROUND, None, _proc, 0, 0,
+            WINEVENT_OUTOFCONTEXT | WINEVENT_SKIPOWNPROCESS)
+        error = ctypes.get_last_error()
         ready.set()
+        if not hook:
+            log(f"focus resync: stray foreground events are not watched, "
+                f"Windows error {error}", name="foreground")
+            return
         msg = wintypes.MSG()
         while user32.GetMessageW(ctypes.byref(msg), None, 0, 0) > 0:
             user32.TranslateMessage(ctypes.byref(msg))

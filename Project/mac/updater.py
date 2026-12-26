@@ -225,7 +225,9 @@ def _brew():
 
 def manager_check(run):
     """`brew outdated --cask` names the newer version when there is one, and
-    nothing when the cask is current. A run that fails is unknown."""
+    nothing when the cask is current. THE EXIT CODE IS NOT THE ANSWER: brew
+    exits 1 when a cask it was asked about by name is outdated, so a failed
+    run is known by its having printed no list of casks."""
     import json
 
     try:
@@ -233,11 +235,9 @@ def manager_check(run):
                       CASK], timeout=60)
     except (OSError, subprocess.SubprocessError):
         return None
-    if result.returncode != 0:
-        return None
     try:
-        casks = json.loads(result.stdout or "{}").get("casks", [])
-    except ValueError:
+        casks = json.loads(result.stdout)["casks"]
+    except (ValueError, KeyError, TypeError):
         return None
     for cask in casks:
         if cask.get("name") == CASK and cask.get("current_version"):

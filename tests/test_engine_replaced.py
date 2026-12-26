@@ -102,7 +102,7 @@ def failed(frame):
     frame.engine.send.return_value = False
     frame.engine.is_busy.return_value = False
     frame.transcript.draft.return_value = "later"
-    frame._put_back = lambda text: MainFrame._put_back(frame, text)
+    frame._put_back = lambda *texts: MainFrame._put_back(frame, *texts)
     frame._really_send.return_value = False
     MainFrame.apply_event(frame, ev.StartFailed("no"))
     return frame
@@ -114,6 +114,20 @@ def test_a_message_sent_after_a_failed_start_goes_back_in_the_box(failed):
     assert not failed.queue_send.called
     said = failed.transcript.announce_away.call_args.args[0]
     assert "that was not sent" in said and "N to try again" in said
+
+
+@pytest.mark.parametrize("queued, said", [
+    (["hello"], "that was not sent. Your message is back"),
+    (["hello", "and this"], "2 messages were not sent. They are back")])
+def test_a_message_waiting_for_a_start_that_fails_goes_back_in_the_box(
+        failed, queued, said):
+    # A new conversation, the way to try again, empties the queue.
+    failed._send_queue = [(text, f"spoken: {text}") for text in queued]
+    MainFrame.apply_event(failed, ev.StartFailed("no"))
+    assert failed._send_queue == []
+    failed.transcript.set_draft.assert_called_once_with(
+        "\n\n".join([*queued, "later"]))
+    assert said in failed.transcript.announce_away.call_args.args[0]
 
 
 def test_with_no_engine_left_no_new_conversation_is_offered(failed):

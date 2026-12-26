@@ -26,9 +26,15 @@ written once and cannot drift from what ships.
   window can take a moment. If you go on typing meanwhile, the new window
   opens behind and you stay where you are, and Claudio now tells you when it
   is ready to switch to.
-- Fixed: a message sent after Claude did not start was said to be waiting for
-  Claude, and was never sent. It now goes back in the message box, and
-  Claudio says how to try again.
+- Fixed: a message sent before or after Claude did not start was said to be
+  waiting for Claude, and was never sent. It now goes back in the message
+  box, and Claudio says how to try again.
+- Fixed: a Claudio opened by its own installer, or after an update, could not
+  follow some folder links on your PC, and nor could the programs Claude ran.
+  Some tools failed, or Claude Code could seem to be missing, until Claudio
+  was next opened another way.
+- Fixed: on a Mac with Claude Code from Homebrew, Claudio said it could not
+  check for a Claude Code update whenever there was one.
 - Fixed: the status bar could say Ready while Claude was working, if a
   message came from your phone while a conversation was loading.
 - Fixed: after Alt+Tab back to Claudio, the screen reader sometimes said

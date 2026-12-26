@@ -3,6 +3,7 @@ login shell's profile. The Mac half is plain Python, so it is tested here on
 any system, in a home folder of the test's own."""
 
 import os
+import subprocess
 
 import pytest
 
@@ -59,6 +60,22 @@ def test_a_profile_that_is_not_utf_8_is_added_to_as_it_is(home):
 def test_only_homebrews_cask_is_updated_with_brew(monkeypatch, path, owned):
     monkeypatch.setattr(os.path, "realpath", lambda p: p)
     assert mac_updater.manager_owns(path) is owned
+
+
+@pytest.mark.parametrize("code, printed, answer", [
+    # brew's exit code for a named cask that has an update.
+    (1, '{"formulae": [], "casks": [{"name": "claude-code", '
+        '"installed_versions": ["2.1.0"], "current_version": "2.1.9"}]}',
+     "2.1.9"),
+    (0, '{"formulae": [], "casks": []}', ""),
+    (1, "", None),
+    (1, "Error: no such cask", None),
+])
+def test_brews_answer_is_what_it_prints_not_its_exit_code(code, printed, answer):
+    def run(cmd, timeout):
+        return subprocess.CompletedProcess(cmd, code, printed, "")
+
+    assert mac_updater.manager_check(run) == answer
 
 
 def test_bash_has_its_own_profile_and_another_shell_is_not_guessed_at(

@@ -1026,20 +1026,23 @@ class MainFrame(wx.Frame):
             return
         self.queue_send(text)
 
-    def _put_back(self, text):
-        """`text` back in the message box, ahead of anything typed since:
-        Claude did not start, so nothing would ever send it from the queue."""
+    def _put_back(self, *messages):
+        """`messages` back in the message box, ahead of anything typed since:
+        Claude did not start, so nothing would ever send them from the
+        queue."""
         typed = self.transcript.draft().strip()
-        self.transcript.set_draft(text + ("\n\n" + typed if typed else ""))
+        self.transcript.set_draft(
+            "\n\n".join([*messages, typed] if typed else messages))
         if self.IsActive():
             # Puts the caret at the end.
             self.transcript.focus_input()
         # With no engine left, a new conversation starts none.
         again = (f" Press {SHORTCUT_KEY} N to try again." if self.engine
                  else "")
+        lost = ("that was not sent. Your message is" if len(messages) == 1
+                else f"{len(messages)} messages were not sent. They are")
         self.transcript.announce_away(
-            "Claude did not start, so that was not sent. Your message is back "
-            f"in the message box.{again}")
+            f"Claude did not start, so {lost} back in the message box.{again}")
 
     def queue_send(self, text):
         """Hold `text` until Claude can take it, and say so."""
@@ -1544,6 +1547,10 @@ class MainFrame(wx.Frame):
                 sounds.play("error")
                 self.append("Error", message)
                 self.set_status("Error, see conversation")
+                waiting, self._send_queue = self._send_queue, []
+                if waiting:
+                    # As shown, not as sent: spoken words carry a note.
+                    self._put_back(*(shown for shown, _prompt in waiting))
                 claude_health.check(self, claude_health.SESSION_FAILED)
             case ev.Stopped(reason):
                 sounds.play("error")
