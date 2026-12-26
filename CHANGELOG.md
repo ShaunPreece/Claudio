@@ -6,7 +6,7 @@ This file is the single source: the build script extracts the section matching
 the version being built and shows it in the installer, so release notes are
 written once and cannot drift from what ships.
 
-## Not yet released
+## 1.2.0 - 26th December 2026
 
 - Fixed: updating no longer fails with "Claudio could not be closed" when
   the background Claudio from an earlier beta keeps running. Setup now ends
