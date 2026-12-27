@@ -77,7 +77,18 @@ EOF
 
 # The copied binary keeps Python.app's signature, which names a different
 # Info.plist; an Apple silicon Mac refuses to run it until it is signed again.
-codesign --force --sign - "$app/Contents/MacOS/python"
+# Signed with the self-made certificate when its keychain exists, so macOS
+# matches the app by the certificate and keeps its permissions across rebuilds
+# (see ProjectBuilds/build-mac.sh); ad hoc otherwise, which loses them each time.
+signing_keychain="$HOME/Library/Keychains/claudio-signing.keychain-db"
+signing_password="$HOME/.claudio-signing/keychain-password"
+if [ -f "$signing_keychain" ] && [ -f "$signing_password" ]; then
+    security unlock-keychain -p "$(cat "$signing_password")" "$signing_keychain"
+    codesign --force --sign "Claudio Code Signing" --identifier com.claudio.dev \
+        "$app/Contents/MacOS/python"
+else
+    codesign --force --sign - "$app/Contents/MacOS/python"
+fi
 /System/Library/Frameworks/CoreServices.framework/Frameworks/LaunchServices.framework/Support/lsregister -f "$app"
 echo "Built $app"
 
