@@ -329,3 +329,21 @@ def test_npm_removes_from_the_copys_own_folder_and_is_not_taken_at_its_word(
     prefix = ran[0][ran[0].index("--prefix") + 1]
     assert prefix == updater.npm_prefix_of(str(launcher))
     assert ("still there" in said) is not goes
+
+
+def test_a_result_waits_until_the_window_has_no_dialog_over_it(monkeypatch):
+    """The health check that follows a Claude Code update ends while the
+    update's own window is still open; its answer waits for that to close."""
+    covered = [True, True, False]
+    monkeypatch.setattr(health_ui.window_chrome, "behind_a_modal",
+                        lambda _window: covered.pop(0))
+    waits = []
+    monkeypatch.setattr(health_ui.wx, "CallLater",
+                        lambda ms, fn, *args: waits.append((ms, fn, args)))
+    shown = []
+    health_ui._when_free(object(), lambda: shown.append(True))
+    while waits:
+        ms, fn, args = waits.pop(0)
+        assert ms == health_ui._WAIT_MS and not shown
+        fn(*args)
+    assert shown == [True] and not covered
