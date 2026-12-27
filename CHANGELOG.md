@@ -50,6 +50,8 @@ written once and cannot drift from what ships.
 - Fixed: pressing Continue to sign in no longer leaves the Sign in window not
   responding on some installs of Claude Code. A command that took too long
   could keep Claudio waiting for good; it is now stopped at its time limit.
+- Fixed: on a Mac, Self Drive reading a table row in full now gives every
+  cell. The row's name stops after three cells, and the rest were never read.
 
 ## 1.1.1 - 23rd December 2026
 

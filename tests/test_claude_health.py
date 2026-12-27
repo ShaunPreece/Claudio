@@ -2,6 +2,7 @@
 (`ui.claude_health`)."""
 
 import os
+import sys
 
 import pytest
 
@@ -10,11 +11,18 @@ wx = pytest.importorskip("wx")
 
 import claude_health
 import updater
+from system_names import COMPUTER
 from ui import claude_health as health_ui
 
 
-NPM = r"C:\Users\x\AppData\Roaming\npm\claude.cmd"
-NATIVE = r"C:\Users\x\.local\bin\claude.exe"
+# Copies are grouped by folder, and a Mac's os.path cannot split a Windows
+# path, so each system needs paths of its own shape.
+if sys.platform == "win32":
+    NPM = r"C:\Users\x\AppData\Roaming\npm\claude.cmd"
+    NATIVE = r"C:\Users\x\.local\bin\claude.exe"
+else:
+    NPM = "/Users/x/.npm-global/bin/claude"
+    NATIVE = "/Users/x/.local/bin/claude"
 
 
 @pytest.fixture
@@ -188,7 +196,7 @@ def test_an_old_copy_in_use_is_offered_for_removal_in_the_agreed_words():
     title, text = health_ui.several_copies_text(report, health_ui.SIGN_IN)
     assert title == "Two copies of Claude Code"
     assert text.split("\n\n") == [
-        "Claudio found two copies of Claude Code on this PC: one installed "
+        f"Claudio found two copies of Claude Code on this {COMPUTER}: one installed "
         "with npm, version 1.0.30, and one from Anthropic's installer, "
         "version 2.1.341.",
         "Claudio is using the npm copy, which is out of date, and that would "

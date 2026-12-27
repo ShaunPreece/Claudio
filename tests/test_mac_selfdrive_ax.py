@@ -147,6 +147,21 @@ def test_cells_that_say_the_same_are_all_read():
     assert ax.read_text(window) == (["0", "0", "5"], False)
 
 
+def test_a_row_read_in_full_gives_every_cell_its_name_leaves_out():
+    cells = [Element("AXCell", [Element("AXStaticText", AXValue=words)])
+             for words in ("Tea", "10", "10", "10")]
+    row = Element("AXRow", cells, AXRoleDescription="row")
+    assert ax.name_of(row) == "Tea, 10, 10"
+    assert ax.describe_whole(row) == "row 'Tea, 10, 10'\nText: Tea\n10\n10\n10"
+
+
+def test_a_button_read_in_full_does_not_repeat_its_name():
+    button = Element("AXButton", [Element("AXStaticText", AXValue="Send")],
+                     AXTitle="Send", AXRoleDescription="button")
+    assert ax.describe_whole(button) == (
+        "button 'Send'\nIt holds no text beyond its name.")
+
+
 def test_a_control_past_the_limit_is_found_by_its_words():
     window, app = _window(*[_button(f"Row {n}") for n in range(1, 10)])
     found = ax.read_window(window, app, containing="row 9", limit=2)

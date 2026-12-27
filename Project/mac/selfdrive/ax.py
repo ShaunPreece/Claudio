@@ -675,10 +675,14 @@ def describe_whole(element):
         lines.append(f"Value: {value[:CONTROL_TEXT_LIMIT]}")
         if len(value) > CONTROL_TEXT_LIMIT:
             lines.append(CUT_SHORT)
-    if role == "AXWebArea":
-        text, cut = read_text(element, limit=CONTROL_TEXT_LIMIT)
-        if text:
-            lines.append("Text: " + "\n".join(text))
+    # The text inside any control, not only a web page's: a row's name is cut
+    # at `_ROW_TEXT_PARTS` cells, so its full reading is the only place the
+    # rest of them are heard.
+    text, cut = read_text(element, limit=CONTROL_TEXT_LIMIT)
+    if text and text[0] == _line_for(element)[0]:
+        text = text[1:]
+    if text and "\n".join(text).strip() not in (name, value):
+        lines.append("Text: " + "\n".join(text))
         if cut:
             lines.append(CUT_SHORT)
     if len(lines) == 1:
