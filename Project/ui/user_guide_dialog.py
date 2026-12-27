@@ -702,6 +702,9 @@ Below a separator are two more items.
   [Windows] With the Voice Assistant on, closing its window puts it back
   [Windows] in the notification area and it keeps answering out loud; with the Voice
   [Windows] Assistant off, closing it closes it for good.
+  [Mac] With the Voice Assistant on, closing its window puts it back in the
+  [Mac] menu bar and it keeps answering out loud; with the Voice Assistant off,
+  [Mac] closing it closes it for good.
 - Project folder actions: a submenu holding everything to do with setting
   projects up, so it stays out of the way of the list.
 
