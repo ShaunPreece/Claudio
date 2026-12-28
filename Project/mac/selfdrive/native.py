@@ -177,6 +177,15 @@ class NativeChannel(DesktopChannel):
     name = "accessibility"
     acts = True
 
+    def __init__(self):
+        super().__init__()
+        # The apps, by pid, whose fields have ignored a write to
+        # AXSelectedText: typing there goes straight to the paste rather
+        # than waiting `_PASTE_WAIT` in every field to learn it again.
+        # Safari's web fields, plain ones included, accept the write with
+        # no error and show nothing.
+        self._insert_ignored = set()
+
     # ---- the window as a whole -------------------------------------------
 
     def _witness(self, window):
@@ -550,11 +559,14 @@ class NativeChannel(DesktopChannel):
             toggled = self._toggle_combo(window, element, naming, before)
             if toggled is not None:
                 return toggled
+        if is_field and _settable(element, "AXFocused"):
+            # A FIELD IS FOCUSED, NEVER PRESSED. Safari's web text fields
+            # offer AXPress, which leaves focus where it was, so the next
+            # typing went to whichever field had it before.
+            return self._focus_in(element, naming)
         if press is not None:
             what = f"pressed {naming}"
             err = ax.ax.AXUIElementPerformAction(element, press)
-        elif is_field and _settable(element, "AXFocused"):
-            return self._focus_in(element, naming)
         elif _settable(element, "AXSelected"):
             what = f"chose {naming}"
             err = ax.ax.AXUIElementSetAttributeValue(element, "AXSelected",
@@ -1028,7 +1040,11 @@ class NativeChannel(DesktopChannel):
             # them ("T" is its next table), so typed text loses letters.
             # Text put in through the accessibility API, or a Command+V
             # chord, does not pass through it.
-            if not self._insert(text, window.app):
+            taken = (None if window.pid in self._insert_ignored
+                     else self._insert(text, window.app))
+            if taken is False:
+                self._insert_ignored.add(window.pid)
+            if not taken:
                 restored = self._paste(text, window.app, focus_before)
                 what = f"pasted {len(text)} characters"
         else:
@@ -1046,9 +1062,9 @@ class NativeChannel(DesktopChannel):
     @staticmethod
     def _insert(text, app):
         """Put `text` in at the caret of the focused field, replacing any
-        selection, through its AXSelectedText, and say whether the field
-        took it. A field that accepts the write and does not change, as some
-        web fields do, is reported as not taking it.
+        selection, through its AXSelectedText: True when the field took it,
+        False when it accepted the write and did not change, as Safari's web
+        fields do, and None when the field is not one to write to.
 
         ANY CHANGE IS THE FIELD TAKING IT: a formatted field shows the text
         differently, and pasting after that puts it in twice. A password
@@ -1056,7 +1072,7 @@ class NativeChannel(DesktopChannel):
         element = ax.read(app, "AXFocusedUIElement")
         if (element is None or ax._secure(element)
                 or not _settable(element, "AXSelectedText")):
-            return False
+            return None
         before = Focus(element)
         err = ax.ax.AXUIElementSetAttributeValue(element, "AXSelectedText",
                                                  text)

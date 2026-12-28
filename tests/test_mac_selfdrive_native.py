@@ -145,13 +145,13 @@ def test_text_is_put_in_without_keys_when_the_field_takes_it(
 def test_a_field_that_cannot_take_inserted_text_is_reported(
         channel, monkeypatch):
     field = Element("AXTextArea", AXValue="")
-    assert not channel._insert("This line", _focused(monkeypatch, field))
+    assert channel._insert("This line", _focused(monkeypatch, field)) is None
 
 
 def test_inserted_text_the_field_does_not_show_is_reported(
         channel, monkeypatch):
     field = Element("AXTextArea", settable={"AXSelectedText"}, AXValue="")
-    assert not channel._insert("This line", _focused(monkeypatch, field))
+    assert channel._insert("This line", _focused(monkeypatch, field)) is False
 
 
 class Gone:
@@ -415,6 +415,16 @@ def test_a_field_is_focused_not_confirmed(channel, monkeypatch):
     assert field.done == [("AXFocused", True)] and result.landed
 
 
+def test_a_web_field_offering_a_press_is_focused_not_pressed(
+        channel, monkeypatch):
+    """Safari's web text fields offer AXPress, which leaves focus where it
+    was."""
+    field = Element("AXTextField", actions=("AXPress",),
+                    settable=("AXFocused",), AXTitle="Plain field")
+    result = channel.activate(_aim(channel, monkeypatch, field), 1)
+    assert field.done == [("AXFocused", True)] and result.landed
+
+
 def test_a_combo_box_option_is_chosen_not_confirmed(channel, monkeypatch):
     option = Element("AXTextField", actions=("AXConfirm",),
                      settable=("AXSelected",), AXValue="Blue")
@@ -499,6 +509,43 @@ def test_a_paste_that_lost_the_clipboard_keeps_the_window_that_opened(
     monkeypatch.setattr(native.keyboard, "wait_for_modifiers_up", lambda: [])
     result = channel.type_text(Target("1", "Window"), "two\nlines")
     assert result.opened is opened and result.warning
+
+
+def _typing_in(channel, monkeypatch, pid=1):
+    """type_text with VoiceOver on, recording each direct write tried and
+    each paste."""
+    tried, pasted = [], []
+    monkeypatch.setattr(channel, "_require_front", lambda t: _Window(
+        pid, Element("AXApplication"), Element("AXWindow")))
+    monkeypatch.setattr(native, "voiceover_on", lambda: True)
+    monkeypatch.setattr(native.keyboard, "wait_for_modifiers_up", lambda: [])
+    monkeypatch.setattr(native.Focus, "of", staticmethod(lambda app: None))
+    monkeypatch.setattr(channel, "_key_verdict", lambda *a, **k:
+                        native.ActionResult(True, native.MOVED, "typed."))
+    monkeypatch.setattr(channel, "_paste",
+                        lambda text, app, focus: pasted.append(text) or True)
+    return tried, pasted
+
+
+def test_an_app_whose_field_ignored_the_write_is_pasted_into_at_once(
+        channel, monkeypatch):
+    tried, pasted = _typing_in(channel, monkeypatch)
+    monkeypatch.setattr(channel, "_insert",
+                        lambda text, app: tried.append(text) or False)
+    channel.type_text(Target("1", "Page"), "first")
+    channel.type_text(Target("1", "Page"), "second")
+    assert tried == ["first"] and pasted == ["first", "second"]
+
+
+def test_a_field_not_written_to_does_not_mark_its_app(channel, monkeypatch):
+    """A password field is never written to, which says nothing about the
+    app's other fields."""
+    tried, pasted = _typing_in(channel, monkeypatch)
+    monkeypatch.setattr(channel, "_insert",
+                        lambda text, app: tried.append(text) or None)
+    channel.type_text(Target("1", "Page"), "secret")
+    channel.type_text(Target("1", "Page"), "name")
+    assert tried == ["secret", "name"] and pasted == ["secret", "name"]
 
 
 def _summary(channel, monkeypatch, settable):
