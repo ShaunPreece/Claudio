@@ -378,6 +378,24 @@ def describe(title, found, within=None, nothing_readable=""):
     return Reading("\n".join(lines), empty=False)
 
 
+def control(text, containing=None):
+    """`Channel.read`'s reading of one numbered control, `text` being what
+    the system's reader made of it: a first line naming the control, then
+    what it holds. `containing` keeps only the lines after the first with
+    those words in them, ignoring case, as a window reading does."""
+    if not containing:
+        return text
+    first, *rest = text.split("\n")
+    wanted = containing.casefold()
+    kept = [line for line in rest
+            if wanted in line.casefold() and line != CUT_SHORT]
+    if kept:
+        return "\n".join([first, *kept])
+    further = (", but the control holds more than one reading covers, so it "
+               "may be further on" if CUT_SHORT in rest else "")
+    return f"{first}\nNo text containing '{containing}'{further}."
+
+
 def read(title, text_lines, cut, containing=None):
     """`Channel.read`'s reading of a whole window titled `title`: its
     `text_lines`, `cut` True when the system's reader stopped with more to

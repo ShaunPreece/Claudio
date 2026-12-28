@@ -71,3 +71,18 @@ def test_words_not_found_in_a_cut_reading_may_be_further_on():
     text = reading.read("Page", [], True, "zebra")
     assert "'zebra' in the part that was read" in text
     assert "may be further on" in text
+
+
+def test_one_control_read_with_words_keeps_its_name_and_the_lines_holding_them():
+    text = "html content 'Prices'\nText: Tea\n10\nCoffee\n12"
+    assert reading.control(text, "coffee") == "html content 'Prices'\nCoffee"
+    assert reading.control(text) == text
+
+
+def test_one_control_without_the_words_says_so_and_where_they_may_be():
+    held = "html content 'Page'\nText: Paragraph 1\n" + reading.CUT_SHORT
+    assert reading.control(held, "Paragraph 300") == (
+        "html content 'Page'\nNo text containing 'Paragraph 300', but the "
+        "control holds more than one reading covers, so it may be further on.")
+    assert reading.control("button 'Send'\nIt holds no text beyond its name.",
+                           "tea") == "button 'Send'\nNo text containing 'tea'."

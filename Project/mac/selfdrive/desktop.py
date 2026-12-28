@@ -262,7 +262,8 @@ class DesktopChannel(Channel):
             if index is not None:
                 element = ax.element_at(window.element, window.app, index,
                                         self._expected(target, index))
-                return ax.describe_whole(element)
+                return reading.control(ax.describe_whole(element),
+                                       containing)
             lines, cut = ax.read_text(window.element, containing)
         except ax.AxError as exc:
             raise ChannelError(f"Could not read the window: {exc}")

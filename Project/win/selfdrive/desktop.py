@@ -264,7 +264,9 @@ class DesktopChannel(Channel):
         hwnd = self._hwnd(target)
         if index is not None:
             try:
-                return uia.read_control(hwnd, index, self._expected(hwnd, index))
+                return reading.control(
+                    uia.read_control(hwnd, index, self._expected(hwnd, index)),
+                    containing)
             except uia.UiaError as exc:
                 raise ChannelError(f"Could not read the window: {exc}")
         found = self._read_text(hwnd, containing)
