@@ -49,6 +49,9 @@ _INSTALLER_ISS = os.path.join(_HERE, "installer.iss")
 _CHANGELOG_MD = os.path.join(_ROOT, "CHANGELOG.md")
 _RELEASE_NOTES_TXT = os.path.join(_HERE, "release-notes.txt")
 
+# The same publisher installer.iss names (tests/test_stamp_build.py).
+PUBLISHER = "Shaun Preece"
+
 
 
 
@@ -73,6 +76,41 @@ def version_numbers(version):
         sys.exit(f"{version} does not start with MAJOR.MINOR.PATCH, so it cannot "
                  f"be put in a version resource.")
     return m.group(1)
+
+
+def exe_version_resource(version):
+    """The version, product and publisher details `pickup.spec` puts in
+    Claudio.exe, as PyInstaller's own structure.
+
+    Without them Windows shows every one of those fields blank, and an unsigned
+    program that does not say what it is or who made it gives antivirus less to
+    set against a machine learning guess."""
+    # Imported here because it needs pefile, which PyInstaller installs only on
+    # Windows, and the Mac build uses the rest of this file.
+    from PyInstaller.utils.win32.versioninfo import (
+        FixedFileInfo, StringFileInfo, StringStruct, StringTable, VarFileInfo,
+        VarStruct, VSVersionInfo)
+
+    numbers = tuple(int(n) for n in version_numbers(version).split(".")) + (0,)
+    strings = {
+        "CompanyName": PUBLISHER,
+        "FileDescription": "Claudio",
+        "FileVersion": version,
+        "InternalName": "Claudio",
+        "OriginalFilename": "Claudio.exe",
+        "ProductName": "Claudio",
+        "ProductVersion": version,
+    }
+    # Language 0x0409 (US English) and codepage 1200 (Unicode), which the
+    # string table's name repeats in hex.
+    return VSVersionInfo(
+        ffi=FixedFileInfo(filevers=numbers, prodvers=numbers),
+        kids=[
+            StringFileInfo([StringTable("040904B0", [
+                StringStruct(name, value) for name, value in strings.items()])]),
+            VarFileInfo([VarStruct("Translation", [0x0409, 1200])]),
+        ],
+    )
 
 
 def sync_installer_version(version):

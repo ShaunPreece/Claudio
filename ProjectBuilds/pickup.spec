@@ -24,6 +24,13 @@ _PROJECT = os.path.join(_ROOT, "Project")
 from PyInstaller.utils.hooks import (collect_all, collect_data_files,
                                      collect_submodules)
 
+# The stamp step's own readings of the version, so the program, the installer
+# and the Mac bundle cannot disagree. Each stops the build on a version it
+# cannot read.
+sys.path[:0] = [SPECPATH, _PROJECT]  # noqa: F821
+from stamp_build import exe_version_resource, version_numbers  # noqa: E402
+from version import __version__ as _version  # noqa: E402
+
 datas = []
 binaries = []
 hiddenimports = []
@@ -172,6 +179,7 @@ exe = EXE(
     # The Mac app's icon is the bundle's, below.
     icon=None if _MAC else os.path.join(_ROOT, "ProjectAssets", "icons",
                                         "Claudio.ico"),
+    version=None if _MAC else exe_version_resource(_version),
     # build-mac.sh sets these. PyInstaller signs every collected binary with
     # them, inside out, which a signature applied to the finished bundle with
     # `codesign --deep` does not do reliably. With no identity it signs ad hoc,
@@ -191,14 +199,6 @@ coll = COLLECT(
 )
 
 if _MAC:
-    from version import __version__ as _version  # noqa: E402
-
-    # The one parser of a version's numeric part, which installer.iss uses
-    # too. It stops the build on a version it cannot read.
-    sys.path.insert(0, SPECPATH)  # noqa: F821
-    from stamp_build import version_numbers  # noqa: E402
-
-    _numbers = version_numbers(_version)
     app = BUNDLE(  # noqa: F821  (PyInstaller injects BUNDLE)
         coll,
         name="Claudio.app",
@@ -212,7 +212,7 @@ if _MAC:
             # The full version, label included, is what Claudio shows; macOS
             # compares CFBundleVersion, which must be numbers only.
             "CFBundleShortVersionString": _version,
-            "CFBundleVersion": _numbers,
+            "CFBundleVersion": version_numbers(_version),
             "NSHighResolutionCapable": True,
             "NSMicrophoneUsageDescription":
                 "Claudio listens for voice input when you ask it to.",
