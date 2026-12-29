@@ -6,6 +6,15 @@ This file is the single source: the build script extracts the section matching
 the version being built and shows it in the installer, so release notes are
 written once and cannot drift from what ships.
 
+## Not yet released
+
+- Fixed: on a PC with an Arm processor, Claudio could stay closed after
+  updating itself. It now opens again on the project and conversation you
+  updated from. The first update from 1.2.0 can open without them.
+- Fixed: after uninstalling Claudio, keeping your settings and installing it
+  again, the Project Launcher and the Voice Assistant read as on but no longer
+  started when you signed in. Opening Claudio now puts that right.
+
 ## 1.2.0 - 26th December 2026
 
 - Fixed: updating no longer fails with "Claudio could not be closed" when

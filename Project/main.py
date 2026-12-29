@@ -36,6 +36,7 @@ import wx
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 
 import autostart
+import background
 import crash_log
 import display_scaling
 import engine
@@ -183,7 +184,7 @@ def main():
     updater.ensure_path()
 
     _log_launch()
-    autostart.claim_for_this_copy()
+    background.keep_sign_in_entry()
     voice_log.clear_old_text()
     in_background = autostart.TRAY_ARG in sys.argv[1:]
     # Read and removed, so Claude Code and anything else started from this

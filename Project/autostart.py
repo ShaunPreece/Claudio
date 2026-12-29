@@ -54,21 +54,6 @@ def set_enabled(on):
         remove_entry()
 
 
-def claim_for_this_copy():
-    """Point an existing entry at this executable. An installed build calls it
-    at startup, so an entry written by another copy (a source run, or an
-    install since moved) cannot leave sign-in starting the wrong program while
-    the setting reads as on. Source runs never call it, or a dev window would
-    take the entry from the installed app."""
-    if not getattr(sys, "frozen", False) or not is_enabled():
-        return
-    try:
-        set_enabled(True)
-    except OSError as exc:
-        log(f"could not point the sign-in entry at this copy: {exc}",
-            name="background")
-
-
 def restores_missing():
     """Whether a window opening should start the background Claudio because
     sign-in is set to start it: the installer closes the background along with

@@ -13,6 +13,7 @@ from the two that are sign-in features.
 """
 
 import os
+import sys
 import threading
 
 import autostart
@@ -148,6 +149,25 @@ def switch_changes(launcher, assistant, voice_input, announce=True):
     if assistant and announce and not settings.ASSISTANT.get():
         changes[settings.VOICE_WELCOME] = True
     return changes
+
+
+def keep_sign_in_entry():
+    """At startup: make sure the sign-in entry the saved switches call for is
+    there, and starts this copy. Uninstalling removes the entry and keeps the
+    settings, so after a reinstall the switches read as on with nothing to
+    start the background at sign-in. An entry can also name another copy (a
+    source run, or an install since moved). Installed builds only, or a dev
+    window would take the entry from the installed app."""
+    if not getattr(sys, "frozen", False):
+        return
+    saved = settings.read_all()
+    if not (settings.PROJECT_LAUNCHER.get(saved) or settings.ASSISTANT.get(saved)
+            or autostart.is_enabled()):
+        return
+    try:
+        autostart.set_enabled(True)
+    except OSError as exc:
+        log(f"could not write the sign-in entry: {exc}", name="background")
 
 
 def bring_into_line(launcher, assistant, voice_input, on_done, start=True):
