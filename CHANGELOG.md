@@ -6,7 +6,7 @@ This file is the single source: the build script extracts the section matching
 the version being built and shows it in the installer, so release notes are
 written once and cannot drift from what ships.
 
-## Not yet released
+## 1.2.1 - 29th December 2026
 
 - Fixed: on a PC with an Arm processor, Claudio could stay closed after
   updating itself. It now opens again on the project and conversation you
