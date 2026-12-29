@@ -18,7 +18,8 @@ written once and cannot drift from what ships.
   could be taller than the screen. Every dialog now opens within it.
 - Fixed: in Self Drive, looking for words in one long text box brought back
   everything in the box. Only the lines with those words come back now, and a
-  long box is no longer read twice.
+  long box is no longer read twice. The search also reaches ten times further
+  into the box, and says when there was more it did not reach.
 - Changed: a project you open always comes to the front when it is ready. If
   you went on typing, it used to open behind the window you were in.
 - Fixed: typing as "Folder already open" appeared could answer it and open the

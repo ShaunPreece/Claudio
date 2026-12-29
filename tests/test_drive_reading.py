@@ -79,6 +79,20 @@ def test_one_control_read_with_words_keeps_its_name_and_the_lines_holding_them()
     assert reading.control(text) == text
 
 
+def test_a_search_of_part_of_a_control_says_there_was_more():
+    held = "edit 'Log'\nText: heron 1\nquiet\n" + reading.CUT_SHORT
+    assert reading.control(held, "heron") == (
+        "edit 'Log'\nText: heron 1\n" + reading.CUT_SHORT)
+
+
+def test_more_lines_with_the_words_than_one_reading_returns_are_cut():
+    line = "heron " + "x" * 93
+    text = "\n".join(["edit 'Log'", *[line] * 1000])
+    said = reading.control(text, "heron")
+    assert said.endswith("\n" + reading.CUT_SHORT)
+    assert len(said) < reading.CONTROL_TEXT_LIMIT + 200
+
+
 def test_one_control_without_the_words_says_so_and_where_they_may_be():
     held = "html content 'Page'\nText: Paragraph 1\n" + reading.CUT_SHORT
     assert reading.control(held, "Paragraph 300") == (

@@ -28,6 +28,12 @@ _MOST_SEARCHED = 2000
 # giving: the line is left for a reading narrowed to it.
 _LEAST_PART = 200
 
+# How much of one control's text a reading by number returns, and how much of
+# it is searched for `containing`: a long text box or log runs well past what
+# is worth returning, and the words wanted are often near its end.
+CONTROL_TEXT_LIMIT = 20000
+SEARCHED_TEXT = 200000
+
 # Ends a reading that left something out.
 CUT_SHORT = "(Cut short, with more to come.)"
 
@@ -382,17 +388,21 @@ def control(text, containing=None):
     """`Channel.read`'s reading of one numbered control, `text` being what
     the system's reader made of it: a first line naming the control, then
     what it holds. `containing` keeps only the lines after the first with
-    those words in them, ignoring case, as a window reading does."""
+    those words in them, ignoring case, as a window reading does, up to
+    `CONTROL_TEXT_LIMIT` of them; `text` then holds up to `SEARCHED_TEXT`."""
     if not containing:
         return text
     first, *rest = text.split("\n")
-    wanted = containing.casefold()
-    kept = [line for line in rest
-            if wanted in line.casefold() and line != CUT_SHORT]
-    if kept:
-        return "\n".join([first, *kept])
+    found = WindowText(CONTROL_TEXT_LIMIT, containing)
+    cut = CUT_SHORT in rest
+    for line in rest:
+        if line != CUT_SHORT and not found.add(line):
+            break
+    if found.lines:
+        return "\n".join([first, *found.lines,
+                          *([CUT_SHORT] if cut or found.cut else [])])
     further = (", but the control holds more than one reading covers, so it "
-               "may be further on" if CUT_SHORT in rest else "")
+               "may be further on" if cut else "")
     return f"{first}\nNo text containing '{containing}'{further}."
 
 

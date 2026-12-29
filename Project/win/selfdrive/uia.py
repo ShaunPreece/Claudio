@@ -29,7 +29,9 @@ from ctypes import POINTER, byref, c_int, c_void_p, c_wchar_p, wintypes
 
 from applog import log
 from selfdrive.reading import (
+    CONTROL_TEXT_LIMIT,
     CUT_SHORT,
+    SEARCHED_TEXT,
     MOST_LISTED,
     Control,
     Controls,
@@ -1993,9 +1995,6 @@ def _walk(tree, seen):
 # How much text one reading returns. A web page runs to tens of thousands of
 # characters, and `containing` is the way to the part past the cap.
 WINDOW_TEXT_LIMIT = 6000
-CONTROL_TEXT_LIMIT = 20000
-# How much of one control's text is searched for `containing`.
-_SEARCHED_TEXT = 200000
 
 # A value longer than this is shortened in a reading of the whole window, so
 # one document in an edit box does not become the reading. Read by number, it
@@ -2098,7 +2097,7 @@ def read_text(hwnd, containing=None, limit=WINDOW_TEXT_LIMIT):
             element = array[position]
             try:
                 line, name, more = _line_for(
-                    element, _SEARCHED_TEXT if containing
+                    element, SEARCHED_TEXT if containing
                     else max(found.room, 1), containing)
                 if not line:
                     continue
@@ -2137,8 +2136,9 @@ def _holds_twice(value, words):
     return value, words
 
 
-def _describe_whole(live):
-    """Everything one control holds, for reading it by number."""
+def _describe_whole(live, limit=CONTROL_TEXT_LIMIT):
+    """Everything one control holds, for reading it by number: up to `limit`
+    characters of its value, and of its text."""
     control = live.control_type()
     name = live.name()
     lines = [_naming(control, name)]
@@ -2146,7 +2146,9 @@ def _describe_whole(live):
         lines.append("It is a password field, so what is in it is not read.")
         return "\n".join(lines)
     value = _shown_value(live, control)
-    words, more = _text_of(live, CONTROL_TEXT_LIMIT)
+    words, more = _text_of(live, limit)
+    if value and len(value) > limit:
+        value, more = value[:limit], True
     # Only a text box: elsewhere a level of 5 is not the start of "50 items".
     if (control in (CONTROL_EDIT, CONTROL_DOCUMENT) and value
             and value.strip() != words.strip()):
@@ -2162,10 +2164,12 @@ def _describe_whole(live):
     return "\n".join(lines)
 
 
-def read_control(hwnd, index, expect=None):
-    """Everything the element at `index` from the last reading holds, in full.
-    `expect` is what the reading said that number was; see `_with_element`."""
-    return _with_element(hwnd, index, _describe_whole, expect)
+def read_control(hwnd, index, expect=None, limit=CONTROL_TEXT_LIMIT):
+    """Everything the element at `index` from the last reading holds, up to
+    `limit` characters. `expect` is what the reading said that number was;
+    see `_with_element`."""
+    return _with_element(
+        hwnd, index, lambda live: _describe_whole(live, limit), expect)
 
 
 class _Unproved:

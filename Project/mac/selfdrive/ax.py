@@ -19,6 +19,7 @@ Needs the Accessibility permission, which Claudio asks for already
 import ApplicationServices as ax
 
 from selfdrive.reading import (
+    CONTROL_TEXT_LIMIT,
     CUT_SHORT,
     MOST_LISTED,
     Control,
@@ -41,7 +42,6 @@ _WALK_LIMIT = 5000
 
 # How much text one reading returns, as on Windows (`uia.WINDOW_TEXT_LIMIT`).
 WINDOW_TEXT_LIMIT = 6000
-CONTROL_TEXT_LIMIT = 20000
 # A value longer than this is shortened in a reading of the whole window.
 _LINE_VALUE_LIMIT = 200
 _CARET_LINE_LIMIT = 200
@@ -661,8 +661,9 @@ def read_text(window, containing=None, limit=WINDOW_TEXT_LIMIT):
     return found.lines, found.cut
 
 
-def describe_whole(element):
-    """Everything one control holds, for reading it by number."""
+def describe_whole(element, limit=CONTROL_TEXT_LIMIT):
+    """Everything one control holds, for reading it by number: up to `limit`
+    characters of its value, and of its text."""
     role = read(element, "AXRole") or ""
     name = name_of(element)
     words = role_words(element, role)
@@ -672,13 +673,13 @@ def describe_whole(element):
         return "\n".join(lines)
     value = value_text(element)
     if value:
-        lines.append(f"Value: {value[:CONTROL_TEXT_LIMIT]}")
-        if len(value) > CONTROL_TEXT_LIMIT:
+        lines.append(f"Value: {value[:limit]}")
+        if len(value) > limit:
             lines.append(CUT_SHORT)
     # The text inside any control, not only a web page's: a row's name is cut
     # at `_ROW_TEXT_PARTS` cells, so its full reading is the only place the
     # rest of them are heard.
-    text, cut = read_text(element, limit=CONTROL_TEXT_LIMIT)
+    text, cut = read_text(element, limit=limit)
     if text and text[0] == _line_for(element)[0]:
         text = text[1:]
     if text and "\n".join(text).strip() not in (name, value):

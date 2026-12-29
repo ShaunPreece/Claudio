@@ -8,6 +8,7 @@ text pattern has them.
 import pytest
 
 from helpers import FakeAutomation, UiaTree
+from selfdrive import reading
 from selfdrive.reading import CUT_SHORT, shortened
 from win.selfdrive import uia
 
@@ -171,6 +172,24 @@ def test_reading_by_number_gives_everything_in_full():
     assert said.startswith("the edit 'Notes'")
     assert f"Text: {long_text}" in said
     assert CUT_SHORT not in said
+
+
+def test_words_near_the_end_of_a_long_text_box_are_found():
+    """Edge gives a long box's value cut short of its text."""
+    log = [f"Line {n} {'heron' if n in (7, 2990) else 'quiet'}"
+           for n in range(1, 3001)]
+    said = uia._describe_whole(
+        FakeElement(EDIT, "Log", value="\n".join(log[:600]),
+                    text="\n".join(log)), reading.SEARCHED_TEXT)
+    assert reading.control(said, "heron") == (
+        "the edit 'Log'\nLine 7 heron\nLine 2990 heron")
+
+
+def test_a_long_value_is_cut_as_its_text_is():
+    said = uia._describe_whole(
+        FakeElement(EDIT, "Log", value="x" * (uia.CONTROL_TEXT_LIMIT + 9)))
+    assert len(said) < uia.CONTROL_TEXT_LIMIT + 200
+    assert CUT_SHORT in said
 
 
 @pytest.mark.parametrize("value_lines, text_lines", [(100, 300), (300, 100)])
