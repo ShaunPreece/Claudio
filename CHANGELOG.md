@@ -20,6 +20,8 @@ written once and cannot drift from what ships.
   everything in the box. Only the lines with those words come back now, and a
   long box is no longer read twice. The search also reaches ten times further
   into the box, and says when there was more it did not reach.
+- Fixed: with Windows scaled up on a small screen, the end of the model's
+  name and effort in the status bar could be cut off on screen.
 - Changed: a project you open always comes to the front when it is ready. If
   you went on typing, it used to open behind the window you were in.
 - Fixed: typing as "Folder already open" appeared could answer it and open the

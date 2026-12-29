@@ -859,9 +859,15 @@ class MainFrame(wx.Frame):
         self.SetStatusBarPane(-1)
         dc = wx.ClientDC(sb)
         dc.SetFont(sb.GetFont())
-        margin = self.FromDIP(16)
-        sb.SetStatusWidths([-(dc.GetTextExtent(text).width + margin)
-                            for text in texts])
+        margin = self.FromDIP(8)
+        shares = [dc.GetTextExtent(text).width + margin for text in texts]
+        # The resize grip, as wide as a scroll bar, sits in the last field,
+        # and wx takes about half of it from that field's own share. The
+        # whole width, or a wider margin, leaves another field short on a
+        # 1920 pixel screen at 175%.
+        grip = wx.SystemSettings.GetMetric(wx.SYS_VSCROLL_X, self)
+        shares[-1] += max(grip, 0) // 2
+        sb.SetStatusWidths([-share for share in shares])
 
     def _build_body(self):
         panel = wx.Panel(self)
