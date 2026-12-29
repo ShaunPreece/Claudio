@@ -2125,6 +2125,18 @@ def read_text(hwnd, containing=None, limit=WINDOW_TEXT_LIMIT):
         tree.release()
 
 
+def _holds_twice(value, words):
+    """(value, words) with one of them dropped when they are the same text,
+    one cut shorter: the longer is kept. A text box gives what it holds both
+    ways, and Edge ends a long one's value well before its text."""
+    if value and words:
+        if words.lstrip().startswith(value.strip()):
+            return None, words
+        if value.lstrip().startswith(words.strip()):
+            return value, ""
+    return value, words
+
+
 def _describe_whole(live):
     """Everything one control holds, for reading it by number."""
     control = live.control_type()
@@ -2135,6 +2147,10 @@ def _describe_whole(live):
         return "\n".join(lines)
     value = _shown_value(live, control)
     words, more = _text_of(live, CONTROL_TEXT_LIMIT)
+    # Only a text box: elsewhere a level of 5 is not the start of "50 items".
+    if (control in (CONTROL_EDIT, CONTROL_DOCUMENT) and value
+            and value.strip() != words.strip()):
+        value, words = _holds_twice(value, words)
     if value:
         lines.append(f"Value: {value}")
     if words and words.strip() not in ("", (value or "").strip(), name.strip()):

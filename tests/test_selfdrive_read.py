@@ -173,6 +173,24 @@ def test_reading_by_number_gives_everything_in_full():
     assert CUT_SHORT not in said
 
 
+@pytest.mark.parametrize("value_lines, text_lines", [(100, 300), (300, 100)])
+def test_a_text_box_cut_two_ways_is_read_once(value_lines, text_lines):
+    """Edge ends a long box's value and its text at different places."""
+    log = [f"Line {n}: quiet" for n in range(1, 301)]
+    said = uia._describe_whole(FakeElement(
+        EDIT, "Log", value="\n".join(log[:value_lines]) + "\nLi",
+        text="\n".join(log[:text_lines])))
+    assert said.count("Line 12: quiet") == 1
+    assert "Line 300: quiet" in said
+
+
+def test_a_level_that_starts_the_text_is_still_read():
+    said = uia._describe_whole(
+        FakeElement(BUTTON, "Basket", value="5", text="50 items"))
+    assert "Value: 5\n" in said
+    assert "Text: 50 items" in said
+
+
 def test_reading_a_password_by_number_reads_nothing():
     element = FakeElement(EDIT, "Password", value="hunter2", password=True)
     assert "hunter2" not in uia._describe_whole(element)

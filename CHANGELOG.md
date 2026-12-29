@@ -14,6 +14,13 @@ written once and cannot drift from what ships.
 - Fixed: after uninstalling Claudio, keeping your settings and installing it
   again, the Project Launcher and the Voice Assistant read as on but no longer
   started when you signed in. Opening Claudio now puts that right.
+- Fixed: with Windows scaled up, some dialogs, the Commands window among them,
+  could be taller than the screen. Every dialog now opens within it.
+- Fixed: in Self Drive, looking for words in one long text box brought back
+  everything in the box. Only the lines with those words come back now, and a
+  long box is no longer read twice.
+- Changed: Claudio's program file now tells Windows its name, version and
+  publisher.
 
 ## 1.2.0 - 26th December 2026
 
