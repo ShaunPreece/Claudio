@@ -1,38 +1,9 @@
-"""Windows' restart after an update (`selfupdate.restart`), through Restart
-Manager's RegisterApplicationRestart."""
+"""Windows' half of `selfupdate.restart`."""
 
 import ctypes
 import ctypes.wintypes
-import subprocess
-import sys
 
 from selfupdate.checker import log
-
-
-# Restart for an installer, and for nothing else:
-# RESTART_NO_CRASH | RESTART_NO_HANG | RESTART_NO_REBOOT.
-_FLAGS = 1 | 2 | 8
-
-
-def register(arguments):
-    """Refused outside a frozen build, where sys.executable is the Python
-    interpreter and relaunching it with these arguments would start nothing
-    recognisable."""
-    if not getattr(sys, "frozen", False):
-        log("not a frozen build, so no restart was registered")
-        return False
-    try:
-        command = subprocess.list2cmdline(arguments)
-        result = ctypes.windll.kernel32.RegisterApplicationRestart(
-            ctypes.c_wchar_p(command), ctypes.c_uint(_FLAGS))
-    except (AttributeError, OSError) as exc:
-        log(f"could not register for restart: {type(exc).__name__}: {exc}")
-        return False
-    if result != 0:  # S_OK
-        log(f"could not register for restart: HRESULT {result:#010x}")
-        return False
-    log(f"registered to restart as: {command}")
-    return True
 
 
 # ShowWindow's SW_RESTORE: an iconised window cannot take the foreground.
@@ -43,7 +14,7 @@ def surface(hwnd):
     """Bring `hwnd` to the front on a launch that FOLLOWED OUR OWN INSTALLER,
     and on no other.
 
-    Restart Manager reopens the window, but by then the foreground has moved
+    Setup reopens the window, but by then the foreground has moved
     on and Windows will not hand it to a process that did not ask for it, so
     Claudio comes back behind whatever the user turned to. A screen reader
     drops events from a background window, so "Claudio has updated" is not
@@ -79,13 +50,3 @@ def surface(hwnd):
         return False
     log(f"surfaced the window after the update: landed={landed}")
     return landed
-
-
-def unregister():
-    """Drop the registration, for when the installer could not be started
-    after all. Best effort: a stale registration only matters if something
-    else closes this process through Restart Manager, which nothing does."""
-    try:
-        ctypes.windll.kernel32.UnregisterApplicationRestart()
-    except (AttributeError, OSError):
-        pass

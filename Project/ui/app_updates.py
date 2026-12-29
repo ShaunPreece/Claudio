@@ -592,7 +592,6 @@ class AppUpdates:
         # gone before it finishes and nothing in it can report the outcome.
         # The next launch reads this and says whether it took.
         settings.APP_UPDATE_INSTALLING.save(f"{offer.version}|{installer}")
-        restart.register(self._restart_arguments())
 
         try:
             update_installer.start(
@@ -601,7 +600,6 @@ class AppUpdates:
         except OSError as exc:
             checker.log(f"could not start {installer}: {exc}")
             settings.APP_UPDATE_INSTALLING.save("")
-            restart.unregister()
             # Claudio has just promised to close, so the correction cannot
             # wait. The download is still on disk, so there is a way forward:
             # name it.
@@ -665,7 +663,9 @@ class AppUpdates:
         # that was turned down is behind us, and leaving it stored would
         # swallow nothing but costs a stale line in the settings file.
         settings.APP_UPDATE_SKIPPED.save("")
-        checker.log(f"updated to {running}")
+        # A window opened by hand, because the installer did not reopen one,
+        # gets here too: what it was opened with tells the two apart.
+        checker.log(f"updated to {running}, opened with {sys.argv[1:]}")
         # A screen reader drops events from a background window, so the news
         # is only heard from in front.
         self._surface()

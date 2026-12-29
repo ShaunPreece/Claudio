@@ -1,45 +1,32 @@
-"""Asking the system to open this window again after the installer has closed
-it, and the arguments a restarted window is opened with.
+"""The window an update brings back: the arguments it is opened with, and
+putting it in front.
 
-CLAUDIO DOES NOT EXIT ITSELF TO INSTALL. The installer has Windows Restart
-Manager ask every Claudio window to close, and /RESTARTAPPLICATIONS brings
-back the ones that registered here.
-Exiting first would leave Restart Manager nothing to restart, so Claudio would
-install and never reopen.
-
-REGISTERED ONLY WHEN AN INSTALL IS ABOUT TO START, never at launch. The same
-registration also offers to relaunch after a crash, a hang or a reboot, and
-Claudio wants none of those: the flags below switch all three off, and
-registering late means a Claudio that has never started an installer is not
-registered at all.
+CLAUDIO DOES NOT EXIT ITSELF TO INSTALL. The installer closes every Claudio,
+and opens the one that asked for the update again with the arguments it was
+given (`installer.start`).
 
 ONLY THE WINDOW THAT STARTED THE INSTALL COMES BACK. Every Claudio window is
-its own process, and the other processes have not registered, so Restart
-Manager closes them and leaves them closed. The decision dialog says so in
-words rather than leaving the user to discover it.
+its own process, and the installer closes the others and leaves them closed.
+The decision dialog says so in words rather than leaving the user to discover
+it.
 """
 
 import sys
 
 
 # The platform supplies:
-#   - `register(arguments)`: be started again with `arguments` (a list) once
-#     an installer has closed this process. True if the system accepted it.
-#   - `unregister()`: drop that, when the installer could not be started.
-#     Never raises.
 #   - `surface(hwnd)`: on a launch that followed our own installer, bring the
 #     window to the front. True if it got there; never raises.
 if sys.platform == "win32":
-    from win.restart import register, surface, unregister
+    from win.restart import surface
 elif sys.platform == "darwin":
-    from mac.restart import register, surface, unregister
+    from mac.restart import surface
 else:
     raise ImportError(f"No restart after an update for {sys.platform}: the "
                       "Windows one is win/restart.py")
 
 # The folder a restarted window reopens on, and the conversation it reopens in
-# that folder when it had one. Windows prepends the executable itself, so only
-# the arguments are registered.
+# that folder when it had one.
 FOLDER_ARG = "--folder"
 RESUME_ARG = "--resume"
 

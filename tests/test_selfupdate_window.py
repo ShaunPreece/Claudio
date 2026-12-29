@@ -736,7 +736,7 @@ def test_the_downloaded_installer_is_thrown_away_only_once_it_has_landed(
 
 def test_the_window_comes_back_to_the_front_after_its_own_installer(
         updates, monkeypatch):
-    """Restart Manager reopens Claudio, but the foreground has moved on and
+    """Setup reopens Claudio, but the foreground has moved on and
     Windows will not hand it to a process that did not ask, so it returns
     behind whatever the user turned to. A screen reader drops events from a
     background window, so the sentence below would not be heard either."""

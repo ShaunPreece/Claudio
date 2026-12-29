@@ -117,8 +117,7 @@ begin
   Result := RegValueExists(HKCU, 'Software\Microsoft\Windows\CurrentVersion\Run', 'Claudio');
 end;
 
-{ Restart Manager, for closing Claudio at install and uninstall, and for
-  bringing back after an update the window that started it. Claudio exits
+{ Restart Manager, for closing Claudio at install and uninstall. Claudio exits
   through its end-session handling (ui/background_host.py), which also covers
   the background Claudio, which has no window to close. Only Claudio.exe is
   registered: it is the only process that loads the bundle's DLLs, because
@@ -156,14 +155,22 @@ function CloseHandle(Handle: Cardinal): Cardinal;
 
 var
   { The session that closed Claudio. Setup keeps it open until the files are
-    in, because restarting what it closed has to go through the same one. }
+    in, because restarting what it closed has to go through the same one
+    (ReopenClaudio). }
   ClaudioSession: Cardinal;
   ClaudioSessionOpen: Boolean;
+  { Restart Manager says it closed Claudio, so it can restart it. }
+  ClosedByRestartManager: Boolean;
 
 { Closes every running Claudio from this install: windows, the launcher and
   the background, once ConfirmCloseClaudio has had its answer. A Claudio that
   will not exit when asked is ended. The session is left open for RmRestart;
-  EndClaudioSession closes it. }
+  EndClaudioSession closes it.
+  On an Arm PC Restart Manager can refuse, forced or not, with 350
+  (ERROR_FAIL_NOACTION_REBOOT): Windows' x64 emulation cache service has
+  Claudio.exe open, and Setup has no permission to close a service
+  (DevTools/restart_manager_probe.py). EndClaudioLeftRunning then does the
+  closing. }
 procedure CloseRunningClaudio;
 var
   Status: Cardinal;
@@ -193,6 +200,7 @@ begin
     if Status <> 0 then
       Log(Format('Claudio could not be ended: %d.', [Status]));
   end;
+  ClosedByRestartManager := Status = 0;
 end;
 
 { Ends every Claudio still running from this install, with the programs it
@@ -484,9 +492,62 @@ begin
       Result := True;
 end;
 
-procedure CurStepChanged(CurStep: TSetupStep);
+{ What the Claudio that started this update asked to be opened again with:
+  one /REOPENARG=value for each argument, in order (win/installer.py). Setup
+  passes on switches it does not know. A value with a space is quoted again
+  and otherwise left as it is: a backslash at its end is doubled already, as
+  Claudio quoted it for Setup and ParamStr takes off only the quotes. }
+function ReopenArguments: String;
 var
+  I: Integer;
+  Value: String;
+begin
+  Result := '';
+  for I := 1 to ParamCount do
+    if CompareText(Copy(ParamStr(I), 1, 11), '/REOPENARG=') = 0 then
+    begin
+      Value := Copy(ParamStr(I), 12, Length(ParamStr(I)));
+      if Pos(' ', Value) > 0 then
+        Value := '"' + Value + '"';
+      if Result <> '' then
+        Result := Result + ' ';
+      Result := Result + Value;
+    end;
+end;
+
+{ Opens the Claudio that started this update again, if one did. Setup starts
+  it rather than Restart Manager, which restarts only what it closed itself
+  and so nothing at all when it refused to (CloseRunningClaudio).
+  Claudio 1.2.0 and earlier send no /REOPENARG, having registered with Restart
+  Manager instead. When that has nothing to restart, Claudio is opened with no
+  project named, which beats leaving the user with no Claudio and no word why. }
+procedure ReopenClaudio;
+var
+  Arguments: String;
   Status: Cardinal;
+  ResultCode: Integer;
+begin
+  if not RestartWanted then
+    Exit;
+  Arguments := ReopenArguments;
+  if Arguments = '' then
+  begin
+    if ClaudioSessionOpen and ClosedByRestartManager then
+    begin
+      Status := RmRestart(ClaudioSession, 0, 0);
+      if Status = 0 then
+        Exit;
+      Log(Format('Restart Manager could not restart Claudio: %d.', [Status]));
+    end;
+    Arguments := '--from-setup';
+  end;
+  Log('Opening Claudio again with: ' + Arguments);
+  if not Exec(ExpandConstant('{app}\{#AppExeName}'), Arguments,
+      ExpandConstant('{app}'), SW_SHOWNORMAL, ewNoWait, ResultCode) then
+    Log(Format('Claudio could not be opened again: %d.', [ResultCode]));
+end;
+
+procedure CurStepChanged(CurStep: TSetupStep);
 begin
   if CurStep <> ssPostInstall then
     Exit;
@@ -498,12 +559,7 @@ begin
     if not DelTree(BackupDir, True, True, True) then
       Log('The previous version could not all be deleted. The next Setup removes it.');
   end;
-  if ClaudioSessionOpen and RestartWanted then
-  begin
-    Status := RmRestart(ClaudioSession, 0, 0);
-    if Status <> 0 then
-      Log(Format('Claudio could not be restarted: %d.', [Status]));
-  end;
+  ReopenClaudio;
   EndClaudioSession;
 end;
 
@@ -514,8 +570,8 @@ begin
   begin
     Log('Setup stopped before the install finished, so the previous version is put back.');
     { An update from inside Claudio closed it, so the window comes back. }
-    if RestoreBackup and ClaudioSessionOpen and RestartWanted then
-      RmRestart(ClaudioSession, 0, 0);
+    if RestoreBackup then
+      ReopenClaudio;
   end;
   EndClaudioSession;
 end;

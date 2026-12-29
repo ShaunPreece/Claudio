@@ -90,7 +90,7 @@ def _log_launch():
 
 def _default_start_dir(after_setup=False):
     """The folder the window opens as its project: --folder (passed only by
-    Restart Manager, reopening a window a Claudio update closed), then
+    an update's installer, reopening the window it closed), then
     CLAUDE_START_DIR (set by the launcher for extra windows), then for an
     installed build, or after first-run setup, the saved projects root or
     home. A frozen app must NEVER use os.getcwd(), which is its install
