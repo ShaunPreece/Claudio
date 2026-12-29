@@ -81,3 +81,20 @@ def test_given_the_front_it_is_not_forced(accept):
 
 def test_a_window_nobody_asked_for_is_never_forced(accept):
     assert accept((9, 4321, "Notepad")) == ["raised"]
+
+
+def test_no_letter_answers_the_folder_already_open_question(monkeypatch):
+    """It can arrive while the user is typing, and a message box takes an
+    access key without Alt."""
+    from ui import main_frame
+
+    labels = []
+    question = SimpleNamespace(
+        SetYesNoLabels=lambda *given: labels.extend(given),
+        ShowModal=lambda: main_frame.wx.ID_NO, Destroy=lambda: None)
+    monkeypatch.setattr(main_frame.launcher, "claim_foreground", lambda: None)
+    monkeypatch.setattr(main_frame.wx, "MessageDialog",
+                        lambda *_args: question)
+    monkeypatch.setattr(main_frame, "log", lambda *_args, **_kw: None)
+    assert not main_frame.MainFrame._ask_open_anyway(None, "C:\\x", "")
+    assert labels == ["Open anyway", "Cancel"]

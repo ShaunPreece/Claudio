@@ -2580,7 +2580,9 @@ class MainFrame(wx.Frame):
             "Folder already open",
             wx.YES_NO | wx.NO_DEFAULT | wx.ICON_WARNING,
         )
-        dlg.SetYesNoLabels("Open &anyway", "&Cancel")
+        # NO ACCESS KEYS. A message box takes a button's letter without Alt, so
+        # a letter typed as the question arrives would answer it.
+        dlg.SetYesNoLabels("Open anyway", "Cancel")
         try:
             anyway = dlg.ShowModal() == wx.ID_YES
         finally:

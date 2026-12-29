@@ -21,6 +21,8 @@ written once and cannot drift from what ships.
   long box is no longer read twice.
 - Changed: a project you open always comes to the front when it is ready. If
   you went on typing, it used to open behind the window you were in.
+- Fixed: typing as "Folder already open" appeared could answer it and open the
+  project a second time. Letters no longer choose its buttons.
 - Changed: Claudio's program file now tells Windows its name, version and
   publisher.
 
