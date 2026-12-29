@@ -77,9 +77,12 @@ note written into this folder ends up on the internet at the next push.
   the silent suite straight after the pull and fixes what fails before anything else.
   `mac` merges into `main` only with the silent suite and `-m desktop` passing on
   Windows. A Mac commit that edits files outside `Project\mac\` says so in its message.
-- A MAC SESSION STARTS BY MERGING `main` INTO `mac`. `git pull` updates only the current
-  branch, so without this the Mac works on code that lacks everything since the last
-  merge. Pull `main`, then merge it into `mac`, before any Mac work.
+- EVERY PUSH OF `main` MOVES `mac` UP WITH IT: `git push origin main main:mac`. Git
+  refuses the second half when `mac` has commits of its own; never force it. That merge
+  is made and tested at the start of the next Mac session.
+- A MAC SESSION STARTS BY PULLING `mac` AND CHECKING IT HAS ALL OF `main`:
+  `git fetch`, then `git log mac..origin/main` lists nothing. If it lists commits, merge
+  `origin/main` into `mac` before any Mac work.
 - Do NOT use `run_in_background` for app launches or builds in a dev session: completion
   notifications race with input and can retrigger message desync. Launch detached, build in
   the foreground.
