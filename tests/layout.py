@@ -11,6 +11,8 @@ photographs each window for the look a measurement cannot give.
 import wx
 from wx.lib.scrolledpanel import ScrolledPanel
 
+from ui import window_chrome
+
 
 # Controls whose best size is the room their text needs, so a control smaller
 # than its best size shows its text cut. For edit boxes, lists and panels the
@@ -27,13 +29,20 @@ _CONTAINERS = (wx.Panel, wx.BookCtrlBase, wx.StatusBar, wx.StaticBox)
 _SHORT_BOX_LINES = 6
 
 
+def lay_out(window):
+    """Size and lay out the unshown `window` as showing it would."""
+    if isinstance(window, wx.Dialog):
+        window.prepare()
+    window.Layout()
+
+
 def problems(window):
     """Every layout problem in the top-level `window`, as sentences naming
     the window and the control."""
     found = []
     title = window.GetTitle() or type(window).__name__
     client = window.GetClientRect()
-    area = wx.Display(max(wx.Display.GetFromWindow(window), 0)).GetClientArea()
+    area = window_chrome.work_area(window)
     width, height = window.GetSize()
     if width > area.width or height > area.height:
         found.append(f"{title}: the window is {width} by {height}, bigger "

@@ -76,11 +76,11 @@ class MainWindow(wx.Frame):
     transcript: "Conversation"
 
     def __init__(self):
-        from ui import main_frame
+        from ui import main_frame, window_chrome
 
         super().__init__(None, title="Example. Claudio Project")
         wanted = self.FromDIP(wx.Size(1280, 700))
-        area = wx.Display(max(wx.Display.GetFromWindow(self), 0)).GetClientArea()
+        area = window_chrome.work_area(self)
         self.SetSize(min(wanted.width, area.width), min(wanted.height, area.height))
         main_frame.MainFrame._build_body(self)
         main_frame.MainFrame._build_status_bar(self)

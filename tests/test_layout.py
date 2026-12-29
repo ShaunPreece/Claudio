@@ -1,5 +1,6 @@
 """Every window lays out with nothing cut off, off the edge, overlapping or
-bigger than the screen (`layout.py`), at the scaling the suite runs at.
+bigger than the screen (`layout.py`), at the scaling the suite runs at, on
+this screen and on a small one.
 `DevTools/layout_check.py` adds a second scaling and photographs."""
 
 import pytest
@@ -11,10 +12,19 @@ wx = pytest.importorskip("wx")
 
 pytestmark = pytest.mark.usefixtures("no_focus")
 
-from layout import problems  # noqa: E402
+from layout import lay_out, problems  # noqa: E402
+from ui import window_chrome  # noqa: E402
 
 
 WINDOWS = windows()
+
+# The work area of a 1920 by 1080 screen at 175%, in DIPs, so a window too big
+# for a laptop fails on a PC with a large screen too.
+SMALL_SCREEN_DIP = (1097, 569)
+
+
+def _small_screen(window):
+    return wx.Rect(wx.Point(0, 0), window.FromDIP(wx.Size(*SMALL_SCREEN_DIP)))
 
 
 # Bases no window is made from directly, and MainFrame, whose stand-in is
@@ -52,12 +62,17 @@ def test_every_window_is_in_the_catalogue(app):
     assert _window_classes() <= built
 
 
+@pytest.mark.parametrize("small", [False, True],
+                         ids=["this screen", "small screen"])
 @pytest.mark.parametrize("name, build", WINDOWS,
                          ids=[name for name, _build in WINDOWS])
-def test_nothing_is_cut_off_or_out_of_place(app, name, build):
+def test_nothing_is_cut_off_or_out_of_place(app, monkeypatch, name, build,
+                                            small):
+    if small:
+        monkeypatch.setattr(window_chrome, "work_area", _small_screen)
     window = build()
     try:
-        window.Layout()
+        lay_out(window)
         assert problems(window) == []
     finally:
         window.Destroy()

@@ -1,11 +1,14 @@
-"""The window size read back from settings, in `window_chrome`: missing or
-junk falls back to the default, and too small is raised to the minimum.
+"""Window sizes in `window_chrome`. One read back from settings: missing or
+junk falls back to the default, and too small is raised to the minimum. A
+dialog's: kept within the screen.
 Settings are stubbed, never the user's real settings.json."""
 
 import pytest
+import wx
 
 import ui.window_chrome as chrome
 from helpers import windows_only
+from ui.dark_mode import ThemedDialog
 
 
 @pytest.mark.parametrize("stored, expected", [
@@ -18,6 +21,29 @@ def test_saved_size(saved_settings, stored, expected):
     if stored is not None:
         saved_settings["window_size"] = stored
     assert chrome.saved_frame_size_dip() == expected
+
+
+@pytest.mark.parametrize("asked, expected", [
+    ((300, 200, 400, 300), (300, 200, 400, 300)),
+    ((300, 200, 400, 900), (300, 100, 400, 600)),
+    ((900, 600, 400, 300), (700, 400, 400, 300)),
+    ((0, 0, 400, 300), (100, 100, 400, 300)),
+], ids=["fits", "too tall", "off the bottom right", "off the top left"])
+def test_a_dialog_opens_within_the_screen(app, no_focus, monkeypatch, asked,
+                                          expected):
+    monkeypatch.setattr(chrome, "work_area",
+                        lambda _window: wx.Rect(100, 100, 1000, 600))
+    dialog = ThemedDialog(None)
+    try:
+        # As the dialogs size themselves, which sets a minimum size too.
+        dialog.SetInitialSize(wx.Size(*asked[2:]))
+        dialog.SetPosition(wx.Point(*asked[:2]))
+        dialog.prepare()
+        assert dialog.GetRect().Get() == expected
+    finally:
+        dialog.Destroy()
+        # Deleted at the next idle time, which never comes with no loop.
+        wx.GetApp().Yield(True)
 
 
 @pytest.mark.parametrize("system_dark, expected", [

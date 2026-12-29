@@ -81,12 +81,12 @@ def inside(args):
     dark_mode.set_theme(theme)
 
     from _window_photo import photograph
-    from layout import problems
+    from layout import lay_out, problems
     from window_catalogue import MainWindow, windows
 
     MainWindow._theme = theme
     if "photograph" not in args:
-        _measure(windows(), problems)
+        _measure(windows(), lay_out, problems)
         return 0
 
     folder = os.path.join(FOLDER, f"{scaling}-{theme}")
@@ -100,7 +100,7 @@ def inside(args):
                 app.ExitMainLoop()
                 return
             name, build = queue.pop(0)
-            window = _built(name, build)
+            window = _built(name, build, lay_out)
         if "measure" in args:
             _report(problems(window))
         window.Show()
@@ -119,23 +119,23 @@ def inside(args):
     return 0
 
 
-def _measure(windows, problems):
+def _measure(windows, lay_out, problems):
     """Report every window's layout problems. Needs no event loop: a hidden
     window is laid out as it is built."""
     for name, build in windows:
-        window = _built(name, build)
+        window = _built(name, build, lay_out)
         if window is not None:
             _report(problems(window))
             window.Destroy()
 
 
-def _built(name, build):
+def _built(name, build, lay_out):
     """The window `build` makes, laid out, or None after reporting why it
     could not be built, so the windows after it are still checked."""
     window = None
     try:
         window = build()
-        window.Layout()
+        lay_out(window)
     # Whatever stops a window being built is reported as its problem.
     except Exception as exc:  # noqa: BLE001
         _report([f"{name} could not be built: {exc!r}"])

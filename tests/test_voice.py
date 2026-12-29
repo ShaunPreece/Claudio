@@ -680,7 +680,11 @@ def test_the_recorder_reports_an_ending_once_and_stops_from_it(monkeypatch):
         block = audio[start:start + 1024].reshape(-1, 1)
         recorder._on_audio(block, len(block), None, None)
     assert settle(lambda: ends)
-    assert ends == [("quiet after speech", len(audio))]
+    [(reason, kept)] = ends
+    assert reason == "quiet after speech"
+    # The ending comes on another thread, so any of the audio after the block
+    # that ended it may be fed first, or none.
+    assert round(_feed(_endpoint(), audio) * RATE) <= kept <= len(audio)
     assert not recorder.recording
 
 

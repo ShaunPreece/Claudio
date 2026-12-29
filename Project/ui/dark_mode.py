@@ -49,9 +49,9 @@ def is_dark():
 
 
 class ThemedDialog(wx.Dialog):
-    """A wx.Dialog that takes the theme, and names its fields after their
-    labels (`control_names`), as it is shown, by which time every control has
-    been built.
+    """A wx.Dialog that takes the theme, names its fields after their labels
+    (`control_names`) and is kept within the screen, as it is shown, by which
+    time every control has been built and its size and place are set.
 
     A checkbox goes on a wx.Panel, never straight on the dialog: wx 3.3.3
     asserts when a dialog holding a checkbox directly is destroyed. Text to be
@@ -59,13 +59,15 @@ class ThemedDialog(wx.Dialog):
     (`ui.paragraphs.add_paragraphs`)."""
 
     def prepare(self):
-        """Theme, names and the control it opens on, for a caller that puts
-        the window on screen before `Show` (`window_chrome.show_dialog`).
+        """Theme, names, a size the screen has room for and the control it
+        opens on, for a caller that puts the window on screen before `Show`
+        (`window_chrome.show_dialog`).
         Safe to repeat."""
         from ui import window_chrome
 
         apply(self)
         control_names.name_from_labels(self)
+        window_chrome.fit_on_screen(self)
         window_chrome.open_on_first_control(self)
 
     def Show(self, show=True):

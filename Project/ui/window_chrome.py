@@ -188,6 +188,33 @@ DEFAULT_FRAME_SIZE_DIP = (900, 700)
 MIN_FRAME_SIZE_DIP = (700, 500)
 
 
+def work_area(window):
+    """The part of the screen `window` is on that a window can use, in screen
+    coordinates: all of it but the taskbar, or the Mac's menu bar and Dock."""
+    # -1, for a window on no screen, becomes the main one.
+    return wx.Display(max(wx.Display.GetFromWindow(window), 0)).GetClientArea()
+
+
+def fit_on_screen(window):
+    """Bring `window` inside its screen's work area, smaller if it has to be.
+    A DIP size grows with the display's scaling and the screen does not: 600
+    DIPs at 175% is taller than a 1080 pixel screen."""
+    area = work_area(window)
+    rect = window.GetRect()
+    width = min(rect.width, area.width)
+    height = min(rect.height, area.height)
+    fitted = wx.Rect(min(max(rect.x, area.x), area.x + area.width - width),
+                     min(max(rect.y, area.y), area.y + area.height - height),
+                     width, height)
+    if fitted != rect:
+        # SetInitialSize makes the size it is given the minimum too, and a
+        # window cannot be set smaller than its minimum.
+        least = window.GetMinSize()
+        window.SetMinSize(wx.Size(min(least.width, width),
+                                  min(least.height, height)))
+        window.SetSize(fitted)
+
+
 def saved_frame_size_dip():
     """The restore-down size to open with: the saved one if sane, else the
     default."""

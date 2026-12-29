@@ -815,8 +815,7 @@ class SettingsDialog(ThemedDialog):
         """Fix the width, size each explanation box to its text at that
         width, then make the dialog as tall as its tallest page, capped to a
         share of the screen it is on. Over the cap, the pages scroll."""
-        display = wx.Display.GetFromWindow(self.GetParent() or self)
-        area = wx.Display(max(display, 0)).GetClientArea()
+        area = window_chrome.work_area(self.GetParent() or self)
         cap = wx.Size(int(area.width * _SCREEN_SHARE),
                       int(area.height * _SCREEN_SHARE))
         pages = self._pages
