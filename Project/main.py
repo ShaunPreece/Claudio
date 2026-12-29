@@ -114,6 +114,8 @@ def _open_main_window(remote_control, after_setup=False, asked_for=False):
                       remote_control=remote_control,
                       resume=restart.resume_argument(sys.argv[1:]))
     startup_trace.mark("window built")
+    if frame.refused:
+        return
     if asked_for:
         launcher.claim_foreground()
     frame.Show()

@@ -17,9 +17,10 @@ import main  # noqa: E402
 def opened(monkeypatch):
     """Opens the main window with everything it touches faked. Returns the
     steps taken, in order."""
-    def open_window(asked_for):
+    def open_window(asked_for, refused=False):
         steps = []
-        frame = SimpleNamespace(Show=lambda: steps.append("shown"))
+        frame = SimpleNamespace(refused=refused,
+                                Show=lambda: steps.append("shown"))
         monkeypatch.setattr(main, "MainFrame", lambda **_kw: frame)
         monkeypatch.setattr(main.launcher, "claim_foreground",
                             lambda: steps.append("claimed"))
@@ -40,6 +41,10 @@ def test_a_project_the_user_opened_claims_the_front_before_it_is_shown(opened):
 
 def test_any_other_window_only_asks(opened):
     assert opened(False) == ["shown", ("accepted", False)]
+
+
+def test_a_window_the_user_would_not_open_is_never_shown(opened):
+    assert opened(True, refused=True) == []
 
 
 @pytest.fixture

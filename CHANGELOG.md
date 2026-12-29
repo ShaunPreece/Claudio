@@ -23,6 +23,8 @@ written once and cannot drift from what ships.
   you went on typing, it used to open behind the window you were in.
 - Fixed: typing as "Folder already open" appeared could answer it and open the
   project a second time. Letters no longer choose its buttons.
+- Fixed: cancelling "Folder already open" still opened the second window, which
+  took the keyboard for a moment and then closed itself. It no longer appears.
 - Changed: Claudio's program file now tells Windows its name, version and
   publisher.
 

@@ -382,6 +382,9 @@ class MainFrame(wx.Frame):
         new one, for a window an update closed and restarted."""
         self.role = role
         self.launcher = role == ROLE_LAUNCHER
+        # The user would not open a folder already open elsewhere: this
+        # window closes itself and is never to be shown.
+        self.refused = False
         self.background = background
         # Spoken prompts and replies; None in every window but the
         # assistant's, where it stands whether or not the assistant is
@@ -524,6 +527,7 @@ class MainFrame(wx.Frame):
             # its CLAUDE.md, which should not be refused either.
             pass
         elif not self._claim_folder(self.cwd):
+            self.refused = True
             wx.CallAfter(self.Close)
             return
         else:
@@ -3317,11 +3321,12 @@ class MainFrame(wx.Frame):
             # ticking, in a background process that outlives this window.
             if self._drive is not None:
                 self._drive.finish()
-            if not self.background or self.IsShown():
-                # Windows share one size, so the launcher's is left out: it is
-                # hidden, and would hand every ordinary window a size it was
-                # never given. The Assistant's counts whenever it is on
-                # screen, since it is a window somebody sizes.
+            if self.IsShown():
+                # Windows share one size, so a hidden one is left out: the
+                # launcher and a `refused` window would hand every ordinary
+                # window a size it was never given. The Assistant's counts
+                # whenever it is on screen, since it is a window somebody
+                # sizes.
                 chrome.save_window_state(self)
             if self._activity_timer.IsRunning():
                 self._activity_timer.Stop()
