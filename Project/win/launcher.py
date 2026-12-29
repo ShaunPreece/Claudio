@@ -2,8 +2,11 @@
 
 import ctypes
 import os
+import threading
 
 from applog import log
+
+from . import foreground
 
 
 # A private instance, so this signature reaches no other module's calls.
@@ -19,10 +22,9 @@ def grant_foreground(pid, done=None):
     process may call it, which this one is, the user having just asked for
     the window. Granted to the child's pid, not ASFW_ANY.
 
-    THE RIGHT LAPSES AT THE USER'S NEXT KEY PRESS, so somebody who goes on
-    typing while the window loads keeps the keyboard where it is. That is
-    left alone: opening a project for later is a reason to go on typing. The
-    window left in front says the other is ready (`main._say_open_behind`).
+    THE RIGHT LAPSES AT THE USER'S NEXT KEY PRESS, so it is lost on somebody
+    who goes on typing while the window loads. A window they chose to open
+    takes the front for itself (`claim_foreground`, `accept_foreground`).
     """
     # A refusal costs only focus, which Alt+Tab fixes, so the window opens
     # regardless.
@@ -34,10 +36,12 @@ def grant_foreground(pid, done=None):
 
 
 def claim_foreground():
-    """SETUP CANNOT HAND THE FOREGROUND OVER: it closes as Claudio starts, long
-    before Claudio has a window, and a process started by one that is gone
-    is refused the foreground, so the window opens behind, unannounced. Taken
-    BEFORE the window exists, by an injected Alt tap that gives this process
+    """For a process with no grant to use. SETUP CANNOT HAND THE FOREGROUND
+    OVER: it closes as Claudio starts, long before Claudio has a window, and
+    a process started by one that is gone is refused the foreground. A key
+    pressed while a project loads ends the grant its opener gave
+    (`grant_foreground`). Either way the window opens behind, unannounced.
+    Taken BEFORE the window exists, by an injected Alt tap that gives this process
     the latest input: then the window activates normally and the screen
     reader follows its focus. Raised by force after it was shown, the focus
     would already be set and nothing would be announced. Up to about 100 ms:
@@ -58,7 +62,21 @@ def claim_foreground():
             return
 
 
-def accept_foreground(window):
+def accept_foreground(window, asked_for=False):
     """Raise asks, and the grant from whoever started this process makes the
-    ask work."""
+    ask work.
+
+    `asked_for`: a key pressed between `claim_foreground` and here has the
+    ask refused all the same, so the window is then forced forward, off the
+    UI thread because that waits for this process to answer."""
     window.Raise()
+    if not asked_for:
+        return
+    front = foreground.front_window()
+    if front is not None and front[1] == os.getpid():
+        return
+    log("the window was refused the front, so it is forced forward",
+        name="foreground")
+    threading.Thread(target=foreground.bring_forward,
+                     args=(foreground.own_handle(window),),
+                     name="force-forward", daemon=True).start()

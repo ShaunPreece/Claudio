@@ -34,6 +34,7 @@ import elicitation
 import engine_events as ev
 import features
 import foreground
+import launcher
 import mcp_config
 import mcp_servers
 import paths
@@ -2566,6 +2567,10 @@ class MainFrame(wx.Frame):
 
     def _ask_open_anyway(self, folder, pid):
         who = f" (in process {pid})" if pid else ""
+        # A new window asks before it is shown, and the user may have gone on
+        # typing where they opened it: behind that window, the question
+        # reads as a project that never opened.
+        launcher.claim_foreground()
         dlg = wx.MessageDialog(
             self,
             f"The folder\n\n{folder}\n\nis already open in another window{who}.\n\n"

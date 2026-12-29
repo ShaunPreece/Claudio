@@ -21,9 +21,10 @@ from child_processes import DETACHED
 #     its own window to the front, then `done()` on the UI thread. This
 #     process must still be running, and in front, until then. Never raises.
 #   - `claim_foreground()`: make this process able to bring its first window
-#     to the front, for a launch from Setup's Finished page. Never raises.
-#   - `accept_foreground(window)`: on the UI thread, once this process's
-#     first window is shown, take the front it was granted.
+#     to the front without a grant, or once one has lapsed. Never raises.
+#   - `accept_foreground(window, asked_for=False)`: on the UI thread, once
+#     this process's first window is shown, take the front it was granted.
+#     `asked_for`: take it even if the grant has lapsed.
 if sys.platform == "win32":
     from win.launcher import accept_foreground, claim_foreground, grant_foreground
 elif sys.platform == "darwin":
@@ -38,9 +39,10 @@ else:
 REMOTE_CONTROL_ENV = "CLAUDIO_REMOTE_CONTROL"
 
 
-# The window a new one was opened from, as "pid:handle". Read once
-# (`take_opener`): Claude's commands must not inherit it.
-OPENER_ENV = "CLAUDIO_OPENED_FROM"
+# Set for a window the user chose to open, which comes to the front whatever
+# they do while it loads. Read once (`take_asked_for`): Claude's commands
+# must not inherit it.
+ASKED_FOR_ENV = "CLAUDIO_ASKED_FOR"
 
 
 # Passed by Setup's "Launch Claudio" on its Finished page (installer.iss).
@@ -59,22 +61,18 @@ def app_command():
     return [pythonw if os.path.exists(pythonw) else sys.executable, script]
 
 
-def take_opener():
-    """(pid, handle) of the window that opened this process, or None."""
-    pid, _, handle = os.environ.pop(OPENER_ENV, "").partition(":")
-    try:
-        return int(pid), int(handle)
-    except ValueError:
-        return None
+def take_asked_for():
+    """Whether the user chose to open this process's window."""
+    return os.environ.pop(ASKED_FOR_ENV, "") == "1"
 
 
 def launch_new_instance(folder, remote_control=False, handed_over=None,
-                        opener=None):
+                        asked_for=False):
     """Start a new app window for the given folder. Detached, so it keeps
     running independently of the window that launched it. `handed_over()`
-    once it may take the front (`grant_foreground`). `opener`: the handle
-    (`foreground.own_handle`) of the window it was asked for from, which
-    says so if the new one opens behind it (`main._say_open_behind`)."""
+    once it may take the front (`grant_foreground`). `asked_for`: the user
+    chose to open it, so it comes to the front even if they go on typing
+    here."""
     env = dict(os.environ)
     env["CLAUDE_START_DIR"] = folder
     # Popped otherwise, or every window opened from a phone-opened window would
@@ -83,10 +81,10 @@ def launch_new_instance(folder, remote_control=False, handed_over=None,
         env[REMOTE_CONTROL_ENV] = "1"
     else:
         env.pop(REMOTE_CONTROL_ENV, None)
-    if opener is None:
-        env.pop(OPENER_ENV, None)
+    if asked_for:
+        env[ASKED_FOR_ENV] = "1"
     else:
-        env[OPENER_ENV] = f"{os.getpid()}:{opener}"
+        env.pop(ASKED_FOR_ENV, None)
     env[startup_trace.ASKED_AT_ENV] = repr(time.time())
 
     # The new copy reads its folder from CLAUDE_START_DIR.

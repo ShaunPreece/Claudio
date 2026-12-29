@@ -31,8 +31,6 @@ RETURN_KEY = "Return" if _MAC else "Enter"
 # The key the app's shortcuts are held with, as said: wx's Ctrl is Command
 # on a Mac.
 SHORTCUT_KEY = "Command" if _MAC else "Control"
-# The keys that move between open windows, as said.
-SWITCH_KEYS = "Command Tab" if _MAC else "Alt Tab"
 # The screen readers a sentence names, the system's own first.
 SCREEN_READERS = ("VoiceOver and other screen readers" if _MAC
                   else "NVDA, JAWS, Narrator and other screen readers")

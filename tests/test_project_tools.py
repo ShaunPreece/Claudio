@@ -162,16 +162,16 @@ def test_the_sign_in_command_starts_the_launcher():
     assert autostart.launch_command()[-1] == autostart.TRAY_ARG
 
 
-def test_a_window_is_told_what_opened_it_once(monkeypatch):
+def test_a_window_is_told_once_that_the_user_asked_for_it(monkeypatch):
     """Claude's commands, and a window opened from the new one, must not
-    inherit the window it came from."""
+    inherit it."""
     seen = []
     monkeypatch.setattr(
         launcher.subprocess, "Popen",
         lambda _cmd, env, **_kw: seen.append(env) or SimpleNamespace(pid=0))
-    launcher.launch_new_instance("C:\\x", opener=42)
-    monkeypatch.setenv(launcher.OPENER_ENV, seen[0][launcher.OPENER_ENV])
+    launcher.launch_new_instance("C:\\x", asked_for=True)
+    monkeypatch.setenv(launcher.ASKED_FOR_ENV, seen[0][launcher.ASKED_FOR_ENV])
     launcher.launch_new_instance("C:\\x")
-    assert launcher.OPENER_ENV not in seen[1]
-    assert launcher.take_opener() == (os.getpid(), 42)
-    assert launcher.take_opener() is None
+    assert launcher.ASKED_FOR_ENV not in seen[1]
+    assert launcher.take_asked_for() is True
+    assert launcher.take_asked_for() is False

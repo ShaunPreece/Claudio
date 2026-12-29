@@ -82,7 +82,9 @@ def claim_foreground():
         log(f"foreground: could not claim the front: {exc!r}")
 
 
-def accept_foreground(window):
+def accept_foreground(window, asked_for=False):
+    """`asked_for` changes nothing: a yield does not lapse when the user goes
+    on typing, as Windows' grant does."""
     from mac.foreground import activate
 
     activate(window)

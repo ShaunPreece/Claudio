@@ -120,14 +120,13 @@ def test_no_projects_folder_leaves_the_fixed_items(projects_menu):
 def test_a_window_that_cannot_be_started_says_why(app, monkeypatch):
     from types import SimpleNamespace
 
-    def refused(_folder, opener):
+    def refused(_folder, asked_for):
         raise OSError("access is denied")
 
     said = []
     monkeypatch.setattr(menus, "launch_new_instance", refused)
     built = menus.ProjectsMenu.__new__(menus.ProjectsMenu)
     built.frame = SimpleNamespace(
-        GetHandle=lambda: 7,
         notify=lambda text, _title: said.append(text))
     built._launch(r"C:\projects\example", "Opening example.")
     assert said == [r"Could not open C:\projects\example in a new window: "
@@ -144,10 +143,10 @@ def hub(monkeypatch, tmp_path):
     def build(in_use=False, remote=False, cwd=tmp_path):
         record = SimpleNamespace(launched=[], moved=[], said=[])
         settings.PROJECTS_ROOT.save(str(tmp_path))
-        monkeypatch.setattr(menus.foreground, "own_handle", lambda _frame: 7)
         monkeypatch.setattr(
             menus, "launch_new_instance",
-            lambda folder, opener: record.launched.append((folder, opener)))
+            lambda folder, asked_for: record.launched.append(
+                (folder, asked_for)))
         built = menus.ProjectsMenu.__new__(menus.ProjectsMenu)
         built.frame = SimpleNamespace(
             cwd=str(cwd), launcher=False,
@@ -172,7 +171,7 @@ def test_a_hub_window_in_use_keeps_its_session(hub, tmp_path, in_use, remote):
     built, record = hub(in_use=in_use, remote=remote)
     built.open(str(tmp_path / "Hydra"))
     assert record.moved == []
-    assert record.launched == [(str(tmp_path / "Hydra"), 7)]
+    assert record.launched == [(str(tmp_path / "Hydra"), True)]
     assert record.said == ["Opening Hydra in a new window, so this "
                            "conversation carries on."]
 
@@ -181,5 +180,5 @@ def test_opening_a_project_says_so_and_names_the_window_to_tell(hub, tmp_path):
     # Its own window takes a second or more to appear.
     built, record = hub(cwd=tmp_path / "Claudio")
     built.open(str(tmp_path / "Hydra"))
-    assert record.launched == [(str(tmp_path / "Hydra"), 7)]
+    assert record.launched == [(str(tmp_path / "Hydra"), True)]
     assert record.said == ["Opening Hydra."]

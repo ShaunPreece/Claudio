@@ -20,7 +20,6 @@ import wx
 
 import autostart
 import folder_links
-import foreground
 import peers
 import project_tools
 import settings
@@ -152,8 +151,7 @@ class ProjectsMenu:
         cannot be started. The window takes a second or more to appear, and
         in silence that sounds like a key that did nothing."""
         try:
-            launch_new_instance(folder,
-                                opener=foreground.own_handle(self.frame))
+            launch_new_instance(folder, asked_for=True)
         except OSError as exc:
             self.frame.notify(f"Could not open {folder} in a new window: {exc}",
                               "Projects")

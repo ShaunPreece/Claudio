@@ -19,6 +19,8 @@ written once and cannot drift from what ships.
 - Fixed: in Self Drive, looking for words in one long text box brought back
   everything in the box. Only the lines with those words come back now, and a
   long box is no longer read twice.
+- Changed: a project you open always comes to the front when it is ready. If
+  you went on typing, it used to open behind the window you were in.
 - Changed: Claudio's program file now tells Windows its name, version and
   publisher.
 
